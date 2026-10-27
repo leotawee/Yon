@@ -18,6 +18,7 @@ import {
 import { canScan, scanQr } from "./scan";
 import { RelayTransport, direct, relayWsUrl, type Transport } from "./transport";
 import { isIOS, kindOf, sender } from "./receive";
+import { DISMISSED_KEY, installMode, isDismissed } from "./install";
 import { canPush, disablePush, enablePush, isPushOn, pushSupported, resendSubscription, rotatePush, type Send } from "./push";
 
 type Reply = { result: string; reason?: string; file?: number; next?: number; chunk?: number };
@@ -920,6 +921,54 @@ window.addEventListener("pagehide", () => {
   for (const c of computers) c.conn.transport.close?.();
 });
 
+// ---- Home Screen card ----
+
+type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+let installEvent: InstallEvent | null = null;
+// WHY: module state, not just storage, so "Later" hides the card this visit even when storage throws.
+let installDismissed = isDismissed(storage());
+
+/** Shows exactly one of the card's blocks, or hides the card (decision in install.ts). */
+function renderInstall() {
+  const mode = installMode({ ios, standalone, hasPrompt: installEvent !== null, dismissed: installDismissed });
+  el("install").hidden = mode === "none";
+  el("install-prompt").hidden = mode !== "prompt";
+  el("install-ios").hidden = mode !== "ios-steps";
+  el("install-android").hidden = mode !== "android-steps";
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e as InstallEvent;
+  renderInstall(); // a late event upgrades the text steps to the button
+});
+window.addEventListener("appinstalled", () => {
+  installDismissed = true;
+  renderInstall();
+});
+el("install-go").addEventListener("click", async () => {
+  const ev = installEvent;
+  if (!ev) return;
+  try {
+    await ev.prompt();
+    await ev.userChoice;
+  } catch {
+    // ignore: the event is single-use either way
+  }
+  // WHY: prompt() works once; a dismissed prompt falls back to the manual steps.
+  installEvent = null;
+  renderInstall();
+});
+el("install-later").addEventListener("click", () => {
+  installDismissed = true;
+  try {
+    storage()?.setItem(DISMISSED_KEY, "1");
+  } catch {
+    // WHY: blocked storage only means the card returns next visit.
+  }
+  renderInstall();
+});
+
 // ---- Start ----
 
 async function init() {
@@ -970,6 +1019,7 @@ async function init() {
   }
   el("title").textContent = computers.length === 1 ? `Send to ${computers[0].name}` : "Send with Yon";
   ui.subtitle.textContent = "Paired with Yon";
+  renderInstall();
   show(ui.pick);
 }
 
