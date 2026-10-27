@@ -23,3 +23,15 @@ export function isDismissed(storage: Pick<Storage, "getItem"> | null): boolean {
     return false;
   }
 }
+
+/** sessionStorage key for "Not now" on the Open in Safari prompt. */
+export const SAFARI_DISMISSED_KEY = "yon-safari-dismissed";
+
+const OTHER_APPS = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\/|Instagram|FBAN|FBAV/;
+
+/** True on an iPhone page that is not in Safari (Chrome, LINE, Instagram…): its storage can't become a Home Screen app and gets no push. */
+export function needsSafari(ua: string, ios: boolean, standalone: boolean): boolean {
+  if (standalone || !ios) return false;
+  // WHY: only real Safari has both Version/ and Safari/; other apps add their own token or drop one of the two.
+  return !(ua.includes("Version/") && ua.includes("Safari/") && !OTHER_APPS.test(ua));
+}
