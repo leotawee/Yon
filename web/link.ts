@@ -991,18 +991,27 @@ function safariDismissed(): boolean {
 function showSafari() {
   if (!needsSafari(navigator.userAgent, ios, standalone) || safariDismissed()) return;
   const dlg = el<HTMLDialogElement>("safari");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // WHY: a successful hand-off backgrounds this page; returning later must not show the failure text.
+  const cancel = () => clearTimeout(timer);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") cancel();
+  });
+  window.addEventListener("pagehide", cancel);
   el("safari-go").addEventListener("click", () => {
     // WHY: x-safari-https://… is an OS hand-off (no network); location.href keeps the #fragment and is never rewritten here. No copy-link button: the link holds the pairing key and the clipboard is readable by other apps.
     location.href = "x-safari-" + location.href;
     // WHY: apps that block the scheme leave the page visible; then show manual steps.
-    setTimeout(() => {
+    cancel();
+    timer = setTimeout(() => {
       if (document.visibilityState !== "visible") return;
       el("safari-text").textContent = "Tap ⋯ or the share button, then Open in Safari.";
       el("safari-go").hidden = true;
     }, 1500);
   });
-  el("safari-later").addEventListener("click", () => {
-    dlg.close();
+  el("safari-later").addEventListener("click", () => dlg.close());
+  // WHY: the close event covers Escape too, not only Not now.
+  dlg.addEventListener("close", () => {
     try {
       sessionStorage.setItem(SAFARI_DISMISSED_KEY, "1");
     } catch {

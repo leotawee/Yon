@@ -48,3 +48,7 @@ test("needsSafari: installed app or non-iPhone never", () => {
   expect(needsSafari(UA.chrome, true, true)).toBe(false);
   expect(needsSafari(UA.android, false, false)).toBe(false);
 });
+test("needsSafari: iPadOS desktop-mode Safari is Safari", () => {
+  const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
+  expect(needsSafari(ua, true, false)).toBe(false);
+});
