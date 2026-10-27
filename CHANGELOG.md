@@ -7,7 +7,7 @@ Known problems are in red boxes, with the version that fixes them and what to do
 ### New
 
 - **One code for every phone.** Pair a phone now shows one code. Pick **First time on this phone** or **Yon icon already on this phone** after the code is shown, not before.
-- **The phone page helps you put Yon on the Home Screen.** A card under the connected computer's name has an **Install Yon** button on Android. On iPhone it shows three pictures of the steps.
+- **The phone page helps you put Yon on the Home Screen.** A card on the phone page has an **Install Yon** button on Android. On iPhone it shows three pictures of the steps.
 
 ### Changed
 

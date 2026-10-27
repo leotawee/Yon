@@ -213,13 +213,12 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
           <h2 id="pair-title">{adding ? `Add to Yon on ${name}` : `Scan with ${name}`}</h2>
           <QrCode qr={shown} />
           {qr.anywhere && !replace && (
-            <div className="pair-switch" role="radiogroup" aria-label="Phone setup">
+            <div className="pair-switch" role="group" aria-label="Phone setup">
               {(["new", "add"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
-                  role="radio"
-                  aria-checked={tab === t}
+                  aria-pressed={tab === t}
                   onClick={() => setTab(t)}
                 >
                   {t === "new" ? "First time on this phone" : "Yon icon already on this phone"}

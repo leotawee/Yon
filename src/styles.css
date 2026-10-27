@@ -1500,7 +1500,7 @@ header.scrolled {
   font-size: 13px;
   cursor: pointer;
 }
-.pair-switch button[aria-checked="true"] {
+.pair-switch button[aria-pressed="true"] {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;

@@ -935,6 +935,8 @@ function renderInstall() {
   el("install-prompt").hidden = mode !== "prompt";
   el("install-ios").hidden = mode !== "ios-steps";
   el("install-android").hidden = mode !== "android-steps";
+  // WHY: the old tip repeats the card's steps; it is only the fallback after Later.
+  el("add-home").hidden = standalone || mode !== "none";
 }
 
 window.addEventListener("beforeinstallprompt", (e) => {
@@ -944,6 +946,11 @@ window.addEventListener("beforeinstallprompt", (e) => {
 });
 window.addEventListener("appinstalled", () => {
   installDismissed = true;
+  try {
+    storage()?.setItem(DISMISSED_KEY, "1");
+  } catch {
+    // WHY: blocked storage only means the card may return next visit.
+  }
   renderInstall();
 });
 el("install-go").addEventListener("click", async () => {
@@ -951,7 +958,8 @@ el("install-go").addEventListener("click", async () => {
   if (!ev) return;
   try {
     await ev.prompt();
-    await ev.userChoice;
+    // WHY: accepted → hide the card now; `appinstalled` persists it.
+    if ((await ev.userChoice).outcome === "accepted") installDismissed = true;
   } catch {
     // ignore: the event is single-use either way
   }

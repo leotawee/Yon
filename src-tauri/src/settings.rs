@@ -38,14 +38,16 @@ pub struct Settings {
     /// outside the local network). Missing in old files → true.
     #[serde(default = "default_true")]
     pub check_updates: bool,
-    /// Yon Link through a relay (ADR-003). Off unless turned on.
+    /// Yon Link through a relay (ADR-003). On by default in builds with a
+    /// built-in relay; off otherwise until turned on.
     #[serde(default)]
     pub remote: bool,
     /// e.g. `wss://relay.example.com`.
     #[serde(default)]
     pub relay_url: String,
     /// 32-byte hex; proves to the relay that this computer owns its room.
-    /// Created the first time "Reach from anywhere" is turned on.
+    /// Created when "Reach from anywhere" is on and no valid secret exists,
+    /// at load or when it is turned on.
     #[serde(default)]
     pub room_secret: String,
 }
@@ -125,10 +127,21 @@ impl Settings {
 
     /// Load from `data_dir`; missing or corrupt file → defaults.
     pub fn load(data_dir: &Path, downloads: &Path) -> Self {
-        let mut s = Self::load_file(data_dir, downloads);
+        Self::load_with(data_dir, downloads, default_relay())
+    }
+
+    // WHY: `relay` is a parameter so tests can cover the built-in-relay path.
+    fn load_with(data_dir: &Path, downloads: &Path, relay: Option<String>) -> Self {
+        let (mut s, fell_back) = Self::load_file(data_dir, downloads, relay);
         // WHY: remote can be on from the defaults or an older file with no secret;
         // pairing needs it. A failed save keeps the in-memory secret for this run.
         match s.ensure_room_secret() {
+            Ok(true) if fell_back => {
+                // WHY: the file exists but couldn't be read or parsed (corrupt, newer
+                // version, transient error). Saving defaults would destroy the
+                // user's phones, trusted devices and choices.
+                eprintln!("[yon] settings.json unreadable; not overwriting it");
+            }
             Ok(true) => {
                 if let Err(e) = s.save(data_dir) {
                     eprintln!("[yon] settings: couldn't save the new room secret: {e}");
@@ -140,8 +153,10 @@ impl Settings {
         s
     }
 
-    fn load_file(data_dir: &Path, downloads: &Path) -> Self {
-        let defaults = Self::defaults(downloads);
+    /// Returns the settings and whether it fell back to defaults because an
+    /// existing file couldn't be read or parsed (a missing file is not that).
+    fn load_file(data_dir: &Path, downloads: &Path, relay: Option<String>) -> (Self, bool) {
+        let defaults = Self::defaults_with(downloads, relay);
         // WHY: 0.2.2 and older wrote this file world-readable (0644).
         #[cfg(unix)]
         {
@@ -150,7 +165,10 @@ impl Settings {
         }
         let text = match fs::read_to_string(data_dir.join(FILE)) {
             Ok(t) => t,
-            Err(_) => return defaults,
+            Err(e) => {
+                let existed = e.kind() != std::io::ErrorKind::NotFound;
+                return (defaults, existed);
+            }
         };
         match serde_json::from_str::<Settings>(&text) {
             Ok(mut s) => {
@@ -180,11 +198,11 @@ impl Settings {
                 // Stored normalized, so an override saved by an older
                 // version compares equal to the same relay spelled now.
                 s.relay_url = validate_relay_url(&s.relay_url).unwrap_or_default();
-                s
+                (s, false)
             }
             Err(e) => {
                 eprintln!("[yon] settings.json unreadable, using defaults: {e}");
-                defaults
+                (defaults, true)
             }
         }
     }
@@ -325,8 +343,6 @@ pub fn validate_relay_url(raw: &str) -> Result<String, &'static str> {
     })
 }
 
-/// Relay baked in at build time (`release.yml` sets `YON_DEFAULT_RELAY`
-/// from a repo variable). `None` in dev builds or when it is invalid.
 /// 32 random bytes from the OS CSPRNG, hex.
 pub fn new_room_secret() -> Result<String, String> {
     use ring::rand::{SecureRandom, SystemRandom};
@@ -337,6 +353,8 @@ pub fn new_room_secret() -> Result<String, String> {
     Ok(hex(&secret))
 }
 
+/// Relay baked in at build time (`release.yml` sets `YON_DEFAULT_RELAY`
+/// from a repo variable). `None` in dev builds or when it is invalid.
 pub fn default_relay() -> Option<String> {
     default_relay_from(option_env!("YON_DEFAULT_RELAY"))
 }
@@ -635,6 +653,36 @@ mod tests {
         fs::write(dir.join(FILE), serde_json::to_string(&on).unwrap()).unwrap();
         assert_eq!(Settings::load(&dir, dl).room_secret, on.room_secret);
         assert_eq!(Settings::load(&dir, dl).room_secret, on.room_secret);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn load_missing_file_with_relay_saves_secret() {
+        let dir = temp_dir("settings-fresh");
+        let dl = Path::new("/d");
+        let loaded = Settings::load_with(&dir, dl, Some("wss://r.example.com".into()));
+        assert!(loaded.remote);
+        let saved: Settings =
+            serde_json::from_str(&fs::read_to_string(dir.join(FILE)).unwrap()).unwrap();
+        assert!(crate::protocol::unhex::<32>(&saved.room_secret).is_some());
+        assert_eq!(saved.room_secret, loaded.room_secret);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn load_garbage_file_is_not_overwritten() {
+        let dir = temp_dir("settings-garbage");
+        let dl = Path::new("/d");
+        let garbage: &[u8] = b"\xff\xfe{not json";
+        fs::write(dir.join(FILE), garbage).unwrap();
+        let loaded = Settings::load_with(&dir, dl, Some("wss://r.example.com".into()));
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), garbage);
+        assert!(loaded.remote);
+        assert!(crate::protocol::unhex::<32>(&loaded.room_secret).is_some());
+        // Plain-text (valid UTF-8) garbage takes the parse-error path.
+        fs::write(dir.join(FILE), b"{\"remote\": ").unwrap();
+        Settings::load_with(&dir, dl, Some("wss://r.example.com".into()));
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), b"{\"remote\": ");
         fs::remove_dir_all(dir).unwrap();
     }
 
