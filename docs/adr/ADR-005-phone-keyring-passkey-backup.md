@@ -1,6 +1,6 @@
 # ADR-005: Restore the phone's computers with a passkey
 
-**Status:** Proposed
+**Status:** Accepted (2026-10-27, after the device spike)
 **Date:** 2026-10-13
 
 ## Context
@@ -148,6 +148,20 @@ read": one opaque record per user who turns backup on.
 3. Whether `create()` returns PRF results on each platform (one or two prompts).
 4. iOS keeps the passkey's `rp.id` usable from the standalone app without
    opening Safari.
+
+### Spike outcome (2026-10-27)
+
+The spike page (7d3905c, shipped in 0.2.7, removed in a5ecf89) was run on an
+iPhone and an Android phone. The maintainer reports all checks passed:
+
+- Q1, Q4: the PRF fingerprint read in the iOS Home Screen app matched after
+  the icon was deleted and added again, without opening Safari.
+- Q2: PRF works with a Google Password Manager passkey in Chrome on Android.
+- Q3: not recorded per platform. The page must keep handling both cases
+  (PRF from `create()`, or a second prompt via `get()`).
+
+Device models and OS versions were not recorded. The PRF helpers are kept in
+`web/passkey/prf.ts` for step 4. Next: step 3 (relay `/backup`).
 
 ## Implementation steps (one commit each, after approval)
 

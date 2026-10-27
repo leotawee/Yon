@@ -55,7 +55,7 @@ async function notify(e: PushEvent): Promise<void> {
   const title = offer?.from ?? FALLBACK.title;
   const body = !offer ? FALLBACK.body : offer.n === 1 ? "wants to send you a file" : `wants to send you ${offer.n} files`;
   // WHY: a visible page already shows the offer, so this one is silent: no sound or vibration, the banner only.
-  await sw.registration.showNotification(title, { body, tag: "yon-offer", icon: "icon.png", data: { url: "./" }, silent: visible });
+  await sw.registration.showNotification(title, { body, tag: "yon-offer", icon: "icon-192.png", data: { url: "./" }, silent: visible });
 }
 
 sw.addEventListener("push", (e) => e.waitUntil(notify(e)));
