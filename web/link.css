@@ -328,7 +328,6 @@ input[type="checkbox"] {
 }
 
 .card svg .pg { fill: var(--bg); stroke: var(--line); }
-.card svg .bar,
 .card svg .row { fill: var(--surface); stroke: var(--line); }
 .card svg .ic { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card svg .txt { fill: var(--muted); }
