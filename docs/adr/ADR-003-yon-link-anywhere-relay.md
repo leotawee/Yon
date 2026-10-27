@@ -107,3 +107,12 @@ origin also carries a strict CSP as HTTP headers (Pages can't set headers).
 The project page at `/` shares the origin, so it must never load third-party
 code. `vactuzx-dot.github.io/Yon/` keeps serving a hand-off that moves old
 pairings to the new address and deletes the key the old page cached.
+
+## Addendum (2026-10-27): on by default
+
+- In builds with a built-in relay, "Reach from anywhere" is on for new installs. This replaces "stays off by default" above.
+- Existing settings files keep their value. A missing or unreadable settings file gets the new default.
+- Trade-off: transfers at home go through the relay too. Speed is capped by the internet connection and the relay's 64 MiB/s per connection.
+- The relay and Cloudflare see IP addresses, timing and sizes from the first pairing. Content stays sealed.
+- Still open: direct LAN transfers from the HTTPS page (see Out of scope in the spec).
+- Spec: `docs/superpowers/specs/2026-10-27-easier-phone-pairing-design.md`.
