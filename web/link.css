@@ -333,3 +333,4 @@ input[type="checkbox"] {
 .card svg .ic { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card svg .txt { fill: var(--muted); }
 .card svg .ring { fill: none; stroke: var(--accent); stroke-width: 3; }
+.card svg .lbl { fill: var(--ink); font: 600 9px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
