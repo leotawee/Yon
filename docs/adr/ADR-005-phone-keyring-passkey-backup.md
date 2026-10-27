@@ -73,6 +73,14 @@ as one small opaque record on the default relay.
      for 400 days is dropped.
    - Limits: body exactly 4 KiB + nonce/tag; per-IP rate limit on both
      methods (429 with `Retry-After`); global record cap (507 when full).
+   - `<ver>` in `If-Match` is the relay's own counter, sent back as `ETag`
+     on GET and PUT. The record's inner `ver` is encrypted, so the relay
+     can't compare it. A PUT with neither precondition gets 428.
+   - CORS: the page and the relay are different origins, and the
+     `Authorization` header makes every call preflighted. The relay allows
+     exactly one origin (`YON_BACKUP_ORIGIN`), exposes `ETag`, and answers
+     403 to any other `Origin`.
+   - Implemented in `relay/backup.ts` (off unless `YON_BACKUP_DB` is set).
 5. **When the page writes.** After every keyring change (add, forget,
    auto-receive) if backup is on. On a 412 it fetches, merges (union of
    computers minus forgotten, newest `raw` per id), and retries once.

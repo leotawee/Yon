@@ -8,7 +8,10 @@
 // - Phone: WebSocket to /phone/<room id>. Binary frames only.
 // - Frames to/from the computer carry a 4-byte big-endian phone connection id
 //   in front, so one computer socket serves many phones.
+// - Optional: /backup keeps one sealed phone keyring per passkey (ADR-005,
+//   backup.ts). The relay keeps nothing it can read. Off unless YON_BACKUP_DB is set.
 import type { Server, ServerWebSocket } from "bun";
+import { type Backup, DEFAULT_BACKUP_LIMITS, openBackup } from "./backup";
 
 export interface Limits {
   maxFrame: number; // bytes per WebSocket message
@@ -77,7 +80,7 @@ export function roomOf(secretHex: string): string {
   return new Bun.CryptoHasher("sha256").update(Buffer.from(secretHex, "hex")).digest("hex");
 }
 
-export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS): Server {
+export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup?: Backup): Server {
   const rooms = new Map<string, Room>();
   const perIp = new Map<string, number>();
   const computersPerIp = new Map<string, number>();
@@ -102,6 +105,8 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS): Serve
 
   return Bun.serve<Data, never>({
     port,
+    // WHY: the only request bodies are backup records (backup.ts RECORD_BYTES).
+    maxRequestBodySize: 8192,
     fetch(req, server) {
       const url = new URL(req.url);
       const ip = limitKey(
@@ -109,6 +114,8 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS): Serve
           server.requestIP(req)?.address ||
           "?",
       );
+      // WHY: before the WebSocket per-IP check; backup has its own limits.
+      if (url.pathname === "/backup") return backup ? backup.handle(req, ip) : new Response("Not found", { status: 404 });
       if ((perIp.get(ip) ?? 0) >= limits.perIp) return new Response("Too many connections", { status: 429 });
       const base = { ip, room: null, id: 0, windowStart: Date.now(), windowBytes: 0 };
 
@@ -201,6 +208,10 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS): Serve
 
 if (import.meta.main) {
   const port = Number(process.env.PORT ?? 8787);
-  const server = startRelay(port, { ...DEFAULT_LIMITS, trustCloudflare: process.env.TRUST_CLOUDFLARE === "1" });
-  console.log(`Yon relay listening on :${server.port}`);
+  const db = process.env.YON_BACKUP_DB;
+  // WHY: fail loud: a store without a page origin would answer no browser.
+  if (db && !process.env.YON_BACKUP_ORIGIN) throw new Error("YON_BACKUP_DB is set but YON_BACKUP_ORIGIN is not");
+  const backup = db ? openBackup(db, { ...DEFAULT_BACKUP_LIMITS, origin: process.env.YON_BACKUP_ORIGIN! }) : undefined;
+  const server = startRelay(port, { ...DEFAULT_LIMITS, trustCloudflare: process.env.TRUST_CLOUDFLARE === "1" }, backup);
+  console.log(`Yon relay listening on :${server.port}${backup ? ", backup on" : ""}`);
 }

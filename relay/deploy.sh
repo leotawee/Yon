@@ -54,6 +54,16 @@ case "$status" in
   *) echo "Unexpected local relay status: $status"; exit 1 ;;
 esac
 
+# Backup store (ADR-005) opened: a random token has no record. "No backup" comes
+# only from an open store; a relay without one answers "Not found".
+token="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+backup="$(curl -sS -w ' %{http_code}' -H "Authorization: Yon $token" http://127.0.0.1:8787/backup || true)"
+if [ "$backup" = "No backup 404" ]; then
+  echo "Backup store is open"
+else
+  echo "Unexpected backup answer: $backup"; exit 1
+fi
+
 # Real WebSocket round trips (/computer, /phone/<room>, 1 MiB each way),
 # run from the image just built so the server needs nothing but Docker.
 smoke() {

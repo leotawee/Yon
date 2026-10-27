@@ -20,6 +20,11 @@ services:
       # real IP the per-IP limit would throttle all phones as one. Only safe
       # because the port is loopback-only (nobody can fake the header).
       TRUST_CLOUDFLARE: "1"
+      # Phone keyring backup (ADR-005): sealed records only, readable by no one but the phone.
+      YON_BACKUP_DB: /data/backup.sqlite
+      YON_BACKUP_ORIGIN: https://yon.meo.in.th
+    volumes:
+      - backup:/data # the only writable path; the rest stays read-only
     read_only: true
     cap_drop:
       - ALL
@@ -27,3 +32,9 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     restart: unless-stopped
+
+volumes:
+  backup:
+    # WHY: fixed name, shared by every release directory. Removing it deletes
+    # every backup; phones then pair again (ADR-005).
+    name: yon-relay-backup

@@ -77,7 +77,7 @@ jobs:
           ssh_opts=(-i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes -o BatchMode=yes)
           dest="/opt/yon-relay/releases/$GIT_SHA"
           ssh "${ssh_opts[@]}" "$SSH_USER@$HOST_IP" "mkdir -p '$dest'"
-          scp "${ssh_opts[@]}" relay/Dockerfile relay/compose.yaml relay/relay.ts \
+          scp "${ssh_opts[@]}" relay/Dockerfile relay/compose.yaml relay/relay.ts relay/backup.ts \
             relay/check.ts relay/deploy.sh "$SSH_USER@$HOST_IP:$dest/"
 
       - name: Deploy, check, roll back on failure

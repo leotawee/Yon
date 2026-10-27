@@ -55,6 +55,7 @@ Home Screen app's storage is gone. Builds on the relay model
 | XSS on yon.meo.in.th asks the authenticator for `S` | E | Low | High | Every PRF call needs user verification, so the user sees a Face ID prompt they did not start. Same origin already holds every key in `localStorage`; existing controls (`script-src 'self'`, SRI on `link.js`, CI-only deploys) apply unchanged |
 | Malicious page on another origin asks for `S` | S | Low | High | WebAuthn binds the passkey to `rp.id = yon.meo.in.th`; another origin can't use it |
 | Spike passkey later picked by the real restore | T | Medium | Low | Spike uses its own user name ("Yon PRF test — delete me") and its own salt, so its PRF output never decrypts a real record. The spike page told testers to delete the passkey; the page was removed in a5ecf89. A leftover spike passkey can still be offered by the restore picker, but its PRF output opens no record |
+| Page on another origin calls `/backup` from the user's browser | S/I | Low | Low | CORS allows only `YON_BACKUP_ORIGIN` (exact match; never `*`); other `Origin` values get 403 with no CORS headers. It would still need `T`, which only the real page can derive |
 | Relay logs `T` | I | Low | Medium | `T` alone opens nothing; the relay logs no request headers. Rotation: turning backup off and on again creates a new passkey and token |
 
 ### Residual Risks
@@ -69,8 +70,9 @@ Home Screen app's storage is gone. Builds on the relay model
 - [x] Device spike answers ADR-005's open questions (PRF stable in the iOS Home Screen app across delete and re-add; Android GPM). See ADR-005 "Spike outcome"
 - [ ] `T` and `E` from separate HKDF labels; test vectors committed
 - [ ] Record padded to a fixed size; AAD = `"yon-backup" || SHA-256(T)`; open failure shows one generic error
-- [ ] Relay stores `SHA-256(T)` only; constant-size records; global cap; per-IP limits with 429 + `Retry-After`; no header logging
-- [ ] `If-Match` / `If-None-Match` on writes; tests for 412
+- [x] Relay stores `SHA-256(T)` only; constant-size records; global cap; per-IP limits with 429 + `Retry-After`; no header logging (`relay/backup.ts`; also a per-token write limit, store file 0600)
+- [x] `If-Match` / `If-None-Match` on writes; tests for 412 (`relay/backup.test.ts`)
+- [x] CORS on `/backup` allows only the page's exact origin
 - [ ] `userVerification: "required"` on every create and get
 - [ ] Phone CSP `connect-src` adds only the default relay's exact `https://` origin
 - [ ] Restore only on a user tap, never on page load
