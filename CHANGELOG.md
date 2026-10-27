@@ -8,7 +8,6 @@ Known problems are in red boxes, with the version that fixes them and what to do
 
 - **One code for every phone.** Pair a phone now shows one code. Pick **First time on this phone** or **Yon icon already on this phone** after the code is shown, not before.
 - **The phone page helps you put Yon on the Home Screen.** A card on the phone page has an **Install Yon** button on Android. On iPhone it shows three pictures of the steps.
-- **Open in Safari on iPhone.** On iPhone, opening Yon's link in another app (Chrome, LINE, Instagram…) now offers to open it in Safari, which is needed to keep Yon on the Home Screen.
 
 ### Changed
 

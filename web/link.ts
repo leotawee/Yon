@@ -18,7 +18,7 @@ import {
 import { canScan, scanQr } from "./scan";
 import { RelayTransport, direct, relayWsUrl, type Transport } from "./transport";
 import { isIOS, kindOf, sender } from "./receive";
-import { DISMISSED_KEY, SAFARI_DISMISSED_KEY, installMode, isDismissed, needsSafari } from "./install";
+import { DISMISSED_KEY, installMode, isDismissed } from "./install";
 import { canPush, disablePush, enablePush, isPushOn, pushSupported, resendSubscription, rotatePush, type Send } from "./push";
 
 type Reply = { result: string; reason?: string; file?: number; next?: number; chunk?: number };
@@ -977,54 +977,9 @@ el("install-later").addEventListener("click", () => {
   renderInstall();
 });
 
-// ---- Open in Safari? (iPhone page opened in another app) ----
-
-function safariDismissed(): boolean {
-  try {
-    return sessionStorage.getItem(SAFARI_DISMISSED_KEY) !== null;
-  } catch {
-    // WHY: blocked storage only means the prompt shows again next load.
-    return false;
-  }
-}
-
-function showSafari() {
-  if (!needsSafari(navigator.userAgent, ios, standalone) || safariDismissed()) return;
-  const dlg = el<HTMLDialogElement>("safari");
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // WHY: a successful hand-off backgrounds this page; returning later must not show the failure text.
-  const cancel = () => clearTimeout(timer);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") cancel();
-  });
-  window.addEventListener("pagehide", cancel);
-  el("safari-go").addEventListener("click", () => {
-    // WHY: x-safari-https://… is an OS hand-off (no network); location.href keeps the #fragment and is never rewritten here. No copy-link button: the link holds the pairing key and the clipboard is readable by other apps.
-    location.href = "x-safari-" + location.href;
-    // WHY: apps that block the scheme leave the page visible; then show manual steps.
-    cancel();
-    timer = setTimeout(() => {
-      if (document.visibilityState !== "visible") return;
-      el("safari-text").textContent = "Tap ⋯ or the share button, then Open in Safari.";
-      el("safari-go").hidden = true;
-    }, 1500);
-  });
-  el("safari-later").addEventListener("click", () => dlg.close());
-  // WHY: the close event covers Escape too, not only Not now.
-  dlg.addEventListener("close", () => {
-    try {
-      sessionStorage.setItem(SAFARI_DISMISSED_KEY, "1");
-    } catch {
-      // WHY: see safariDismissed.
-    }
-  });
-  dlg.showModal();
-}
-
 // ---- Start ----
 
 async function init() {
-  showSafari();
   el("add-home").hidden = standalone;
   // WHY: the LAN page (http) is one computer per origin (spec Phase 2): only the
   // fragment pairing, which loadComputers puts first, not older stored ones.
