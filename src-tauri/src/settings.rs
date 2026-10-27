@@ -91,6 +91,10 @@ fn default_true() -> bool {
 
 impl Settings {
     pub fn defaults(downloads: &Path) -> Self {
+        Self::defaults_with(downloads, default_relay())
+    }
+
+    pub fn defaults_with(downloads: &Path, relay: Option<String>) -> Self {
         Self {
             device_name: crate::platform::default_device_name(),
             save_dir: downloads.join("Yon"),
@@ -101,14 +105,42 @@ impl Settings {
             trusted: Vec::new(),
             phones: Vec::new(),
             check_updates: true,
-            remote: false,
+            // WHY: a build with a built-in relay starts reachable from anywhere,
+            // so the first pairing code already goes through the relay.
+            remote: relay.is_some(),
             relay_url: String::new(),
             room_secret: String::new(),
         }
     }
 
+    /// With `remote` on, make sure a valid room secret exists. `Ok(true)` = a
+    /// new one was set and the caller should save.
+    pub fn ensure_room_secret(&mut self) -> Result<bool, String> {
+        if !self.remote || crate::protocol::unhex::<32>(&self.room_secret).is_some() {
+            return Ok(false);
+        }
+        self.room_secret = new_room_secret()?;
+        Ok(true)
+    }
+
     /// Load from `data_dir`; missing or corrupt file → defaults.
     pub fn load(data_dir: &Path, downloads: &Path) -> Self {
+        let mut s = Self::load_file(data_dir, downloads);
+        // WHY: remote can be on from the defaults or an older file with no secret;
+        // pairing needs it. A failed save keeps the in-memory secret for this run.
+        match s.ensure_room_secret() {
+            Ok(true) => {
+                if let Err(e) = s.save(data_dir) {
+                    eprintln!("[yon] settings: couldn't save the new room secret: {e}");
+                }
+            }
+            Ok(false) => {}
+            Err(e) => eprintln!("[yon] settings: couldn't save the new room secret: {e}"),
+        }
+        s
+    }
+
+    fn load_file(data_dir: &Path, downloads: &Path) -> Self {
         let defaults = Self::defaults(downloads);
         // WHY: 0.2.2 and older wrote this file world-readable (0644).
         #[cfg(unix)]
@@ -295,6 +327,16 @@ pub fn validate_relay_url(raw: &str) -> Result<String, &'static str> {
 
 /// Relay baked in at build time (`release.yml` sets `YON_DEFAULT_RELAY`
 /// from a repo variable). `None` in dev builds or when it is invalid.
+/// 32 random bytes from the OS CSPRNG, hex.
+pub fn new_room_secret() -> Result<String, String> {
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut secret = [0u8; 32];
+    SystemRandom::new()
+        .fill(&mut secret)
+        .map_err(|_| "Couldn't create a room secret".to_string())?;
+    Ok(hex(&secret))
+}
+
 pub fn default_relay() -> Option<String> {
     default_relay_from(option_env!("YON_DEFAULT_RELAY"))
 }
@@ -555,6 +597,63 @@ mod tests {
             validate_relay_url("wss://relay.example.com:80"),
             Ok("wss://relay.example.com:80".into())
         );
+    }
+
+    #[test]
+    fn remote_defaults_follow_built_in_relay() {
+        let dl = Path::new("/d");
+        assert!(Settings::defaults_with(dl, Some("wss://relay.example.com".into())).remote);
+        assert!(!Settings::defaults_with(dl, None).remote);
+    }
+
+    #[test]
+    fn ensure_room_secret_only_when_remote_and_missing() {
+        let mut s = Settings::defaults_with(Path::new("/d"), Some("wss://r.example.com".into()));
+        assert_eq!(s.ensure_room_secret(), Ok(true));
+        assert!(crate::protocol::unhex::<32>(&s.room_secret).is_some());
+        let kept = s.room_secret.clone();
+        assert_eq!(s.ensure_room_secret(), Ok(false));
+        assert_eq!(s.room_secret, kept);
+        let mut off = Settings::defaults_with(Path::new("/d"), None);
+        assert_eq!(off.ensure_room_secret(), Ok(false));
+        assert!(off.room_secret.is_empty());
+    }
+
+    #[test]
+    fn load_keeps_remote_off_and_valid_secret() {
+        let dir = temp_dir("settings-keep");
+        let dl = Path::new("/d");
+        // Existing file with remote off stays off, even with a built-in relay.
+        let off = Settings::defaults_with(dl, None);
+        fs::write(dir.join(FILE), serde_json::to_string(&off).unwrap()).unwrap();
+        let loaded = Settings::load(&dir, dl);
+        assert!(!loaded.remote);
+        assert!(loaded.room_secret.is_empty());
+        // Remote on with a valid secret loads the same secret every time.
+        let mut on = Settings::defaults_with(dl, Some("wss://r.example.com".into()));
+        on.ensure_room_secret().unwrap();
+        fs::write(dir.join(FILE), serde_json::to_string(&on).unwrap()).unwrap();
+        assert_eq!(Settings::load(&dir, dl).room_secret, on.room_secret);
+        assert_eq!(Settings::load(&dir, dl).room_secret, on.room_secret);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn load_with_unwritable_dir_still_has_secret() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("settings-ro");
+        let dl = Path::new("/d");
+        let mut on = Settings::defaults_with(dl, Some("wss://r.example.com".into()));
+        on.room_secret.clear();
+        fs::write(dir.join(FILE), serde_json::to_string(&on).unwrap()).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+        let loaded = Settings::load(&dir, dl);
+        // Restore first so cleanup works even if an assert fails.
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(loaded.remote);
+        assert!(crate::protocol::unhex::<32>(&loaded.room_secret).is_some());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

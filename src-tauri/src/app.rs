@@ -1496,14 +1496,7 @@ pub async fn set_remote(
         if enabled && settings::effective_relay(&next).is_none() {
             return Err("Add a relay address under Advanced to turn this on.".into());
         }
-        if enabled && next.room_secret.is_empty() {
-            use ring::rand::{SecureRandom, SystemRandom};
-            let mut secret = [0u8; 32];
-            SystemRandom::new()
-                .fill(&mut secret)
-                .map_err(|_| "Couldn't create a room secret")?;
-            next.room_secret = hex(&secret);
-        }
+        next.ensure_room_secret()?;
         next.save(&state.data_dir)
             .map_err(|e| format!("Could not save settings: {e}"))?;
         *s = next;
