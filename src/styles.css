@@ -1480,20 +1480,29 @@ header.scrolled {
   }
 }
 
-/* ---- Pair a phone: choice buttons in the name form ---- */
-.pair-choice {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.pair-choice legend {
-  margin-bottom: 8px;
-  padding: 0;
-  font-weight: 600;
-}
-.pair-choice button {
+/* ---- Pair a phone: instruction switch under the code ---- */
+.pair-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
   width: 100%;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background: var(--avatar);
+}
+.pair-switch button {
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pair-switch button[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
 }

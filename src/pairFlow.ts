@@ -3,14 +3,12 @@
 
 /** "add": the phone already has the Yon icon; "new": first time on this phone. */
 export type PairPath = "add" | "new";
-export type PairStep = "pair" | "needs_remote" | "no_relay";
+export type PairStep = "pair" | "needs_remote";
 
-/** WHY: Add computer on the phone only accepts relay codes, so "add" needs
- * Reach from anywhere on, and that needs a relay address. */
-export function nextPairStep(path: PairPath, s: { remote: boolean; effective_relay: string | null }): PairStep {
-  if (path === "new") return "pair";
-  if (!s.effective_relay) return "no_relay";
-  return s.remote ? "pair" : "needs_remote";
+/** WHY: one code serves both Camera and Add computer only when it goes through
+ * the relay; with a relay available but off, turn it on first (one click, once). */
+export function nextPairStep(s: { remote: boolean; effective_relay: string | null }): PairStep {
+  return s.effective_relay && !s.remote ? "needs_remote" : "pair";
 }
 
 /** Fits a name into the phone mock's narrow label. */
