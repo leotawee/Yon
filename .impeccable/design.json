@@ -242,7 +242,7 @@
       },
       {
         "name": "The Escape Hatch Rule",
-        "body": "Every material effect answers prefers-reduced-motion, prefers-reduced-transparency, and prefers-reduced-contrast.",
+        "body": "Every material effect answers prefers-reduced-motion, prefers-reduced-transparency.",
         "section": "elevation"
       },
       {
