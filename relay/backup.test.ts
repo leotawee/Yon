@@ -177,13 +177,28 @@ test("relay without a store answers 404 on /backup", async () => {
   expect(await res.text()).toBe("Not found");
 });
 
-test("store file is private (0600) and survives a restart", async () => {
+// Windows: chmod is a no-op beyond the read bit, so a 0600 file can never be
+// observed there — the privacy guarantee is a POSIX one.
+const testOnPosix = process.platform === "win32" ? test.skip : test;
+
+testOnPosix("store file is private (0600)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "yon-backup-"));
+  try {
+    const path = join(dir, "backup.sqlite");
+    const url = start({}, path);
+    await call(url, "PUT", { ...auth(), "If-None-Match": "*" }, record(7));
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("store survives a restart", async () => {
   const dir = mkdtempSync(join(tmpdir(), "yon-backup-"));
   try {
     const path = join(dir, "backup.sqlite");
     let url = start({}, path);
     await call(url, "PUT", { ...auth(), "If-None-Match": "*" }, record(7));
-    expect(statSync(path).mode & 0o777).toBe(0o600);
     server!.stop(true);
     backup!.close();
     url = start({}, path);
