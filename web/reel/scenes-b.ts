@@ -949,7 +949,7 @@ const open: Scene = (ctx, t, T) => {
     ctx.fillStyle = C.ink;
     ctx.fillRect(160, 690, 1600 * easeOut(prog(tt, 0.2, 0.9)), 4);
     ctx.globalAlpha = prog(tt, 0.4, 0.8);
-    mono(ctx, "MIT licensed · github.com/VacTuzX-dot/Yon", 160, 760, 36, C.ink);
+    mono(ctx, "MIT licensed · github.com/leotawee/Yon", 160, 760, 36, C.ink);
     ctx.globalAlpha = 1;
   } else {
     // terminal dots in the back

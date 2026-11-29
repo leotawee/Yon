@@ -2,7 +2,7 @@
 name = "yon"
 version = "0.2.7"
 description = "Toss files to nearby devices"
-authors = ["VacTuzX-dot"]
+authors = ["leotawee"]
 license = "MIT"
 edition = "2021"
 

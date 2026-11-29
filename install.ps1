@@ -22,7 +22,7 @@
 function Install-Yon {
   $ErrorActionPreference = "Stop"
   $ProgressPreference = "SilentlyContinue" # 5.1 downloads crawl with the progress bar on
-  $repo = "VacTuzX-dot/Yon"
+  $repo = "leotawee/Yon"
   $tmp = $null
   try {
     # Windows PowerShell 5.1 may not offer TLS 1.2 by default.

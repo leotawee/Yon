@@ -1,0 +1,1 @@
+yon is a tranfer files photos anythings format app for desktop and pwa on android iphone etc. not linux, i want to keep to easy no zero day secure liteweight process background and no tmp on data per distance between files moved

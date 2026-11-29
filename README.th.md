@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://yon.meo.in.th/">เว็บไซต์</a> ·
   <a href="https://yon.meo.in.th/film/">วิดีโอ</a> ·
-  <a href="https://github.com/VacTuzX-dot/Yon/releases">ดาวน์โหลด</a> ·
+  <a href="https://github.com/leotawee/Yon/releases">ดาวน์โหลด</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -45,7 +45,7 @@ Yon (โยน) ส่งไฟล์และโฟลเดอร์ระห�
 
 ## ติดตั้ง
 
-ดาวน์โหลดจาก [yon.meo.in.th](https://yon.meo.in.th/) เลือก Mac หรือ Windows แล้วไฟล์จะโหลดทันที หรือเลือกจาก [Releases](https://github.com/VacTuzX-dot/Yon/releases) ซึ่งหน้าแรกของแต่ละเวอร์ชันมีตารางลิงก์ดาวน์โหลดตรง
+ดาวน์โหลดจาก [yon.meo.in.th](https://yon.meo.in.th/) เลือก Mac หรือ Windows แล้วไฟล์จะโหลดทันที หรือเลือกจาก [Releases](https://github.com/leotawee/Yon/releases) ซึ่งหน้าแรกของแต่ละเวอร์ชันมีตารางลิงก์ดาวน์โหลดตรง
 
 | เครื่องของคุณ | ไฟล์ |
 |---|---|

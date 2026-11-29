@@ -23,7 +23,7 @@
 main() {
   set -euo pipefail
 
-  local repo="VacTuzX-dot/Yon"
+  local repo="leotawee/Yon"
   local dir="${YON_INSTALL_DIR:-/Applications}"
   local base
   if [[ -n "${YON_VERSION:-}" ]]; then

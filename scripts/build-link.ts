@@ -7,7 +7,7 @@
 //   computers through the relay (ADR-003). CSP by <meta> allowing only wss:
 //   (and localhost for testing), and Subresource Integrity on the script;
 //   website/serve.ts adds the same policy as HTTP headers.
-// - site-pages/: what GitHub Pages serves at vactuzx-dot.github.io/Yon/ now:
+// - site-pages/: what GitHub Pages serves at leotawee.github.io/Yon/ now:
 //   a hand-off that sends phones paired there on to /phonelink/.
 import { rmSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -97,7 +97,7 @@ for (const f of ["home.css", "home.js", "toss.wav"]) await Bun.write(`${site}/${
 // tag must match package.json, which release.yml checks).
 const { version } = await Bun.file("package.json").json();
 const home = (await Bun.file("web/home/index.html").text())
-  .replaceAll("__BASE__", `https://github.com/VacTuzX-dot/Yon/releases/download/v${version}`)
+  .replaceAll("__BASE__", `https://github.com/leotawee/Yon/releases/download/v${version}`)
   .replaceAll("__VERSION__", version);
 if (home.includes("__")) throw new Error("home page has an unfilled placeholder");
 await Bun.write(`${site}/index.html`, home);

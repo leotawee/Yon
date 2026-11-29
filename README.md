@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://yon.meo.in.th/">Website</a> ·
   <a href="https://yon.meo.in.th/film/">Film</a> ·
-  <a href="https://github.com/VacTuzX-dot/Yon/releases">Releases</a> ·
+  <a href="https://github.com/leotawee/Yon/releases">Releases</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -45,7 +45,7 @@ Yon (โยน, Thai for "to toss") sends files and folders between your Macs, W
 
 ## Install
 
-Download from [yon.meo.in.th](https://yon.meo.in.th/): pick Mac or Windows and the file downloads straight away. Or take a build from [Releases](https://github.com/VacTuzX-dot/Yon/releases), where each release starts with a table of direct links.
+Download from [yon.meo.in.th](https://yon.meo.in.th/): pick Mac or Windows and the file downloads straight away. Or take a build from [Releases](https://github.com/leotawee/Yon/releases), where each release starts with a table of direct links.
 
 | Your computer | File |
 |---|---|
@@ -64,7 +64,7 @@ Download from [yon.meo.in.th](https://yon.meo.in.th/): pick Mac or Windows and t
 curl -fsSL https://yon.meo.in.th/mac | bash
 ```
 
-The [script](install.sh) downloads the latest release, checks it against the release's `SHA256SUMS.txt` and the app's code signature, and puts Yon in `/Applications`, without `sudo`. Files fetched this way aren't marked as downloaded, so macOS opens Yon straight away. It trusts GitHub as much as the DMG does; read it first if you like. Run it again any time to reinstall. The website serves the same file at `/mac`, and it also runs from `https://raw.githubusercontent.com/VacTuzX-dot/Yon/main/install.sh`.
+The [script](install.sh) downloads the latest release, checks it against the release's `SHA256SUMS.txt` and the app's code signature, and puts Yon in `/Applications`, without `sudo`. Files fetched this way aren't marked as downloaded, so macOS opens Yon straight away. It trusts GitHub as much as the DMG does; read it first if you like. Run it again any time to reinstall. The website serves the same file at `/mac`, and it also runs from `https://raw.githubusercontent.com/leotawee/Yon/main/install.sh`.
 
 **From the DMG:**
 

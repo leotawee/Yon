@@ -140,7 +140,7 @@ Known problems are in red boxes, with the version that fixes them and what to do
 
 > [!CAUTION]
 > **Updating from 0.2.0 in the app fails.** Updates are signed with a new key from 0.2.2 on, and 0.2.0 only knows the old one.
-> **Fix:** download 0.2.2 from [Releases](https://github.com/VacTuzX-dot/Yon/releases/tag/v0.2.2) and install it over the old one, or on a Mac run the [install script](README.md#install).
+> **Fix:** download 0.2.2 from [Releases](https://github.com/leotawee/Yon/releases/tag/v0.2.2) and install it over the old one, or on a Mac run the [install script](README.md#install).
 
 > [!CAUTION]
 > **macOS, updating from 0.2.1:** after clicking Update, macOS says Yon can't be opened ("damaged" or "could not verify"). The update is fine; 0.2.1 marked it as downloaded.

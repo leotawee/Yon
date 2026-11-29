@@ -1193,7 +1193,7 @@ pub fn pairing_url(host: &str, phone: &Phone) -> String {
 }
 
 /// Where the phone page is published for use through the relay (ADR-003).
-/// WHY: its own origin (website/, our server), not vactuzx-dot.github.io,
+/// WHY: its own origin (website/, our server), not leotawee.github.io,
 /// which every GitHub Pages project of the account shares — the page keeps
 /// the pairing key in localStorage. The old address forwards here.
 pub const PAGE_URL: &str = "https://yon.meo.in.th/phonelink/";

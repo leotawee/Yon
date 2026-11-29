@@ -1,7 +1,7 @@
 name: Phone page (old address)
 
 # The phone page now lives at https://yon.meo.in.th/phonelink/ (website.yml).
-# GitHub Pages keeps serving vactuzx-dot.github.io/Yon/ only as a hand-off
+# GitHub Pages keeps serving leotawee.github.io/Yon/ only as a hand-off
 # (site-pages/): phones paired there move to the new address with their
 # pairing, and the key the old page cached is removed. Only from release
 # tags (or by hand) — whoever controls this deploy controls that hand-off.
