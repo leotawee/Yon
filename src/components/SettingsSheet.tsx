@@ -28,12 +28,19 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
 
   /** Save name and port if they changed. Returns false when they're invalid. */
   async function saveBasics(): Promise<boolean> {
-    if (name.trim() === state.settings.device_name && Number(port) === state.settings.port) {
+    const next = Number(port);
+    if (name.trim() === state.settings.device_name && next === state.settings.port) {
       return true;
+    }
+    // WHY: the backend rejects a bad port with an unexplained error; say what
+    // a valid one looks like before anything is sent.
+    if (!Number.isInteger(next) || next < 1024 || next > 65535) {
+      setBasicsError("Port must be a number from 1024 to 65535.");
+      return false;
     }
     setBasicsError(null);
     try {
-      onChange(await api.updateSettings(name, Number(port)));
+      onChange(await api.updateSettings(name, next));
       return true;
     } catch (err) {
       setBasicsError(errorText(err));

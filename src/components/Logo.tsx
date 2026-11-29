@@ -1,9 +1,9 @@
-// The Yon mark: a file in flight on a marigold tile (src-tauri/app-icon.svg).
+// The Yon mark: a file in flight on a brand-yellow tile (src-tauri/app-icon.svg).
 // Drawn in the 195,30 → 325,160 box; callers set viewBox or place it.
 export function LogoShapes() {
   return (
     <>
-      <rect x="195" y="30" width="130" height="130" rx="30" fill="#E8A317" />
+      <rect x="195" y="30" width="130" height="130" rx="30" fill="#FEDD00" />
       <path
         d="M206 114 L222 110M210 128 L226 124"
         stroke="#1E222B"

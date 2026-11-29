@@ -7,10 +7,12 @@
   --ink: #1e222b;
   --muted: #676d7c; /* ≥4.5:1 on --surface and --bg (WCAG AA) */
   --line: #e3e6eb;
-  --accent: #e8a317; /* marigold (ดาวเรือง) */
+  --accent: #FEDD00; /* brand yellow. WHY: ~12:1 with ink text; too light to
+    carry contrast on light surfaces alone — every accent indicator pairs it
+    with an ink edge (ring halo, drop outlines) instead of trusting it. */
   --accent-ink: #1e222b;
-  --ok: #2f9e6e;
-  --bad: #d64545;
+  --ok: #1f7d55; /* ≥4.5:1 on --surface/--bg at 13px status text (WCAG AA) */
+  --bad: #c13a3a; /* same; matches the phone page's tokens */
   --bad-ink: #fff;
   --avatar: #e9ecf1;
   --radius-sheet: 18px;
@@ -29,7 +31,7 @@
     --ink: #eceef2;
     --muted: #8e95a5;
     --line: #323741;
-    --accent: #f2b53a;
+    --accent: #FEDD00; /* same brand yellow both modes: ~12.8:1 on dark ink */
     --accent-ink: #181b21;
     --ok: #5cc596;
     --bad: #f07878;
@@ -60,8 +62,13 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline: none;
+  /* WHY: the accent alone is ~2:1 on --bg — under WCAG 2.2 §2.4.11's 3:1 for
+     focus indicators. The ink ring carries the contrast; the bg gap keeps it
+     off the control. */
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--ink);
 }
 
 .app {
@@ -233,6 +240,31 @@ button.avatar:disabled:has(.progress-ring) {
   border: 2px dashed var(--line);
 }
 
+/* Empty stage: the dashed circle searches; the ghost chip teaches the drop
+   gesture the stage gains once a device appears. */
+.ghost-drop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 10px 16px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ghost-drop svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .device-name {
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -264,26 +296,30 @@ button.avatar:disabled:has(.progress-ring) {
    glowing blob and hid the icon. box-shadow follows the circle in WebKit. */
 .orbit.dragging .device.drop-target button.avatar:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink);
   box-shadow:
     0 0 0 3px var(--accent),
+    /* WHY: #FEDD00 is ~1.25:1 on --bg; the ink outer ring carries the
+       indicator contrast, the accent ring keeps the brand. */
+    0 0 0 5px var(--ink),
     0 12px 30px -12px color-mix(in oklab, var(--accent) 60%, transparent);
   transform: translateY(-3px) scale(1.06);
 }
 
 .device-list.dragging .device-row.drop-target .row-main:not(:disabled) {
-  outline: 2px solid var(--accent);
+  /* WHY: accent alone is ~1.3:1 on glass; the ink outline identifies the row. */
+  outline: 2px solid var(--ink);
   outline-offset: -5px;
 }
 
 .device.drop-target .avatar {
-  color: var(--accent);
+  color: var(--accent-ink);
   transform: scale(1.06);
 }
 
 .device-row.drop-target .row-main {
   background: var(--avatar);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -454,6 +490,13 @@ button.avatar:disabled:has(.progress-ring) {
   transition: stroke-dashoffset 120ms linear;
 }
 
+/* Ink under-stroke: wider than the bar so a dark edge shows around the
+   accent arc on light avatars. */
+.ring-halo {
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+
 .progress-ring.spinning .ring-spin {
   transform-origin: 50px 50px;
   animation: spin 1.1s linear infinite;
@@ -546,7 +589,8 @@ button.avatar:disabled:has(.progress-ring) {
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 2px var(--bg, var(--surface));
+  /* WHY: 8px accent dot on glass is ~1.3:1; the ink ring marks it. */
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .activity {
@@ -1219,6 +1263,59 @@ header.scrolled {
   backdrop-filter: var(--glass-blur-thick);
   border: 1px solid var(--glass-line);
   box-shadow: inset 0 1px 0 var(--glass-edge), 0 30px 70px -24px rgb(0 0 0 / 0.45);
+}
+
+/* Floating "Pair a phone": the one always-in-reach action. Same glass tokens
+   as the other floating surfaces, tinted by the accent — not a second
+   styling dialect. */
+.pair-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 20px 10px 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--accent) 85%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 12px 32px -10px color-mix(in oklab, var(--accent) 70%, transparent);
+  font-weight: 600;
+  color: var(--accent-ink);
+  transition:
+    transform 150ms var(--ease-out-strong),
+    filter 150ms var(--ease-out-strong);
+}
+
+.pair-fab:hover {
+  filter: brightness(1.05);
+}
+
+.pair-fab:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pair-fab:active {
+    transform: none;
+  }
+}
+
+.pair-fab svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--accent-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Dim only: a full-window blur behind every sheet costs more than it adds. */
