@@ -206,7 +206,14 @@ test("store survives a restart", async () => {
     expect(got.headers.get("etag")).toBe('"1"');
     expect(new Uint8Array(await got.arrayBuffer())).toEqual(record(7));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // WHY: Windows can report EBUSY while the stopped server's sqlite handle
+    // is still released; the temp dir is the OS's to clean, so cleanup must
+    // never fail the test.
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // leave the temp dir behind rather than flake
+    }
   }
 });
 
