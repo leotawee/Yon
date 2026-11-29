@@ -3,12 +3,14 @@
   --bg: #f5f6f8;
   --surface: #ffffff;
   --ink: #1e222b;
-  --muted: #8a90a0;
+  --muted: #666c7c;
   --line: #e3e6eb;
-  --accent: #e8a317;
+  --accent: #FEDD00; /* brand yellow; same on desktop. Ink text on it ≈12:1.
+    Too light to contrast on light surfaces alone — indicators pair it with
+    ink edges (progress bar hairline, focus halo). */
   --accent-ink: #1e222b;
-  --ok: #2f9e6e;
-  --bad: #d64545;
+  --ok: #1f7d55;
+  --bad: #c13a3a;
   color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 17px;
@@ -24,7 +26,7 @@
     --ink: #eceef2;
     --muted: #8e95a5;
     --line: #323741;
-    --accent: #f2b53a;
+    --accent: #FEDD00;
     --accent-ink: #181b21;
     --ok: #5cc596;
     --bad: #f07878;
@@ -85,12 +87,27 @@ section {
   gap: 1rem;
 }
 
+#pair {
+  text-align: center;
+}
+
+.pulse {
+  animation: pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 [hidden] {
   display: none !important;
 }
 
 /* The file input stays in the accessibility tree; its label is the button. */
-#files {
+#files,
+#files-any {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -117,6 +134,7 @@ button {
 }
 
 #files:focus-visible + .big,
+#files-any:focus-visible + .big,
 .big:focus-visible,
 button:focus-visible {
   outline: 3px solid var(--ink);
@@ -158,12 +176,17 @@ button:focus-visible {
   height: 100%;
   width: 0;
   background: var(--accent);
+  /* WHY: #FEDD00 vs the track is ~1:1 in light mode; the ink hairline keeps
+     the bar's edge visible. Text in #detail carries the exact numbers. */
+  box-shadow: inset 0 0 0 1px var(--ink);
   transition: width 0.2s linear;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #fill {
+  #fill,
+  .pulse {
     transition: none;
+    animation: none;
   }
 }
 
@@ -202,6 +225,7 @@ button:focus-visible {
 }
 
 .files button {
+  min-height: 44px;
   padding: 0.4rem 0.9rem;
   background: var(--accent);
   color: var(--accent-ink);
@@ -269,13 +293,14 @@ button:focus-visible {
 
 input[type="checkbox"] {
   accent-color: var(--accent);
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1.4rem;
+  height: 1.4rem;
   margin: 0;
 }
 
 .files .forget {
   flex: none;
+  min-height: 44px;
   padding: 0.4rem 0.9rem;
   background: transparent;
   color: var(--bad);

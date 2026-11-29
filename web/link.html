@@ -26,8 +26,11 @@
       </header>
 
       <section id="pick" hidden>
-        <input id="files" type="file" multiple />
-        <label class="big" for="files">Send photos &amp; files</label>
+        <input id="files" type="file" multiple accept="image/*,video/*" />
+        <label class="big" for="files">Send photos &amp; videos</label>
+        <input id="files-any" type="file" multiple />
+        <label class="big" for="files-any">Send any file</label>
+        <p class="hint">Photos &amp; videos opens your gallery; any file opens the file manager.</p>
         <div id="install" class="card" hidden>
           <h2>Put Yon on your Home Screen</h2>
           <div id="install-prompt" hidden>
@@ -102,6 +105,14 @@
         <p class="hint">Keep this page open to receive files from the computer.</p>
       </section>
 
+      <section id="pair" hidden>
+        <p class="lead">Pair with your computer</p>
+        <p>Open Yon on your computer, then scan its pairing code with this phone.</p>
+        <p class="hint">In Yon: Settings → Phones → Pair a phone.</p>
+        <button id="pair-scan" class="big" type="button">Scan pairing code</button>
+        <p class="hint pulse" id="pair-wait">Waiting for the scan…</p>
+      </section>
+
       <section id="choose" hidden>
         <p class="lead">Send to</p>
         <div id="targets" class="targets"></div>
@@ -120,7 +131,7 @@
       </section>
 
       <section id="computers" hidden>
-        <p class="lead">Computers</p>
+        <p class="lead" id="computers-lead">Computers</p>
         <ul id="computer-list" class="files"></ul>
         <label id="push-label" class="push" hidden>
           <input id="push" type="checkbox" />
@@ -134,7 +145,7 @@
         <p id="status"></p>
         <div class="bar"><div id="fill"></div></div>
         <p class="hint" id="detail"></p>
-        <p class="hint" id="keep-open">Keep this screen open while sending.</p>
+        <p class="hint" id="keep-open">Switching apps is fine — the transfer resumes when you come back.</p>
         <button id="cancel" type="button">Cancel</button>
       </section>
 
