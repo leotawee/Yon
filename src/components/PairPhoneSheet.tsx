@@ -27,9 +27,9 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
   const [qr, setQr] = useState<{ id: string; main: Qr; fallback: Qr | null; anywhere: boolean } | null>(
     null,
   );
-  /** Which choice the user made: "add" = the phone already has the Yon icon. */
-  const [path, setPath] = useState<PairPath>("new");
-  /** Set when "add" needs Reach from anywhere first (or a relay address). */
+  /** Instructions shown under the code: "add" = the phone already has the Yon icon. */
+  const [tab, setTab] = useState<PairPath>("new");
+  /** Set when the relay is available but Reach from anywhere is off. */
   const [needsRemote, setNeedsRemote] = useState<PairStep | null>(null);
   const [useIp, setUseIp] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,12 +64,11 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
     onClose();
   }
 
-  /** Creates the pairing and shows the code, unless "add" first needs Reach from anywhere. */
-  async function pair(chosen: PairPath) {
+  /** Creates the pairing and shows the code, unless Reach from anywhere must be turned on first. */
+  async function pair() {
     setError(null);
-    setPath(chosen);
-    // WHY: "Pair again" always renders the "new" flow; the add check applies to new pairings only.
-    const step = replace ? "pair" : nextPairStep(chosen, settings);
+    // WHY: "Pair again" keeps its LAN-or-relay behaviour; the turn-on step applies to new pairings only.
+    const step = replace ? "pair" : nextPairStep(settings);
     if (step !== "pair") return setNeedsRemote(step);
     setBusy(true);
     try {
@@ -104,9 +103,7 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
   }
 
   const shown = qr && (useIp && qr.fallback ? qr.fallback : qr.main);
-  // WHY: the "add" flow is the Add computer scan, which only accepts relay codes,
-  // so the home-Wi-Fi fallback link isn't offered there.
-  const adding = path === "add";
+  const adding = tab === "add";
 
   return (
     <dialog
@@ -152,12 +149,9 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
         <div className="pair">
           <h2 id="pair-title">Turn on Reach from anywhere</h2>
           <p className="hint">
-            Adding this computer to the Yon icon you already have needs Reach from anywhere on this
-            computer.
+            One code then works for the Camera and for Add computer in the Yon icon. That needs Reach
+            from anywhere on this computer.
           </p>
-          {needsRemote === "no_relay" && (
-            <p className="hint">Set a relay address in Settings → Advanced first.</p>
-          )}
           {error && <p className="hint bad">{error}</p>}
           <div className="actions">
             <button
@@ -173,7 +167,7 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
             <button
               type="button"
               className="primary"
-              disabled={busy || needsRemote === "no_relay"}
+              disabled={busy}
               onClick={() => void turnOnRemote()}
             >
               Turn on Reach from anywhere
@@ -184,7 +178,7 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void pair("new");
+            void pair();
           }}
         >
           <h2 id="pair-title">{replace ? `Pair ${replace.name} again` : "Pair a phone"}</h2>
@@ -205,33 +199,33 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
             </label>
           )}
           {error && <p className="hint bad">{error}</p>}
-          {!replace && (
-            // WHY: a column of full-width buttons keeps both long labels on one line in the 460 px sheet.
-            <fieldset className="pair-choice">
-              <legend>Is the Yon icon already on this phone?</legend>
-              <button type="button" className="quiet" disabled={busy} onClick={() => void pair("add")}>
-                Yon is already on this phone
-              </button>
-              <button type="submit" className="primary" disabled={busy}>
-                First time on this phone
-              </button>
-            </fieldset>
-          )}
           <div className="actions">
             <button type="button" className="quiet" onClick={onClose}>
               Cancel
             </button>
-            {replace && (
-              <button type="submit" className="primary" disabled={busy}>
-                Show code
-              </button>
-            )}
+            <button type="submit" className="primary" disabled={busy}>
+              Show code
+            </button>
           </div>
         </form>
       ) : (
         <div className="pair">
           <h2 id="pair-title">{adding ? `Add to Yon on ${name}` : `Scan with ${name}`}</h2>
           <QrCode qr={shown} />
+          {qr.anywhere && !replace && (
+            <div className="pair-switch" role="group" aria-label="Phone setup">
+              {(["new", "add"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={tab === t}
+                  onClick={() => setTab(t)}
+                >
+                  {t === "new" ? "First time on this phone" : "Yon icon already on this phone"}
+                </button>
+              ))}
+            </div>
+          )}
           {replace ? (
             <ol className="steps">
               <li>Open the Camera on your phone and point it at the code.</li>
@@ -268,16 +262,17 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
                     : "Tap the link. The phone must be on the same Wi-Fi as this computer."}
                 </>,
                 <>
-                  Tap Share, then <b>Add to Home Screen</b> (Android: menu ⋮, then Add to Home
-                  screen). Next time, just tap the Yon icon.
+                  On the phone, tap <b>Install</b> (Android) or follow the pictures (iPhone).
                 </>,
               ]}
             />
           )}
           {adding && (
-            <p className="hint">Don't scan with the Camera app: that adds a second Yon icon.</p>
+            <p className="hint">
+              On iPhone: Don't scan with the Camera app: that adds a second Yon icon.
+            </p>
           )}
-          {!adding && qr.fallback && (
+          {!qr.anywhere && qr.fallback && (
             <button type="button" className="link" onClick={() => setUseIp(!useIp)}>
               {useIp ? "Use the normal code" : "Link doesn't open? Try this code instead"}
             </button>

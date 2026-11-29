@@ -31,7 +31,6 @@ export default function DeviceMenu({ name, items }: { name: string; items: MenuI
         type="button"
         className="icon small menu-button"
         aria-label={`More for ${name}`}
-        aria-haspopup="menu"
         popoverTarget={id}
       >
         <svg viewBox="0 0 24 24" aria-hidden>
@@ -44,17 +43,18 @@ export default function DeviceMenu({ name, items }: { name: string; items: MenuI
         ref={menu}
         id={id}
         popover="auto"
-        role="menu"
         className="device-menu"
         onToggle={(e) => {
           if ((e as unknown as ToggleEvent).newState === "open") place();
         }}
       >
+        {/* WHY: plain buttons in a popover, not role="menu" — a menu pattern
+            without arrow-key navigation is worse for screen readers than none.
+            The popover already gives Esc and light dismiss. */}
         {items.map((item) => (
           <button
             key={item.label}
             type="button"
-            role="menuitem"
             className={item.danger ? "danger-text" : undefined}
             onClick={() => {
               menu.current?.hidePopover();

@@ -18,6 +18,7 @@ import {
 import { canScan, scanQr } from "./scan";
 import { RelayTransport, direct, relayWsUrl, type Transport } from "./transport";
 import { isIOS, kindOf, sender } from "./receive";
+import { DISMISSED_KEY, installMode, isDismissed } from "./install";
 import { canPush, disablePush, enablePush, isPushOn, pushSupported, resendSubscription, rotatePush, type Send } from "./push";
 
 type Reply = { result: string; reason?: string; file?: number; next?: number; chunk?: number };
@@ -137,6 +138,8 @@ class Session {
 const ui = {
   subtitle: el("subtitle"),
   pick: el("pick"),
+  pair: el("pair"),
+  pairScan: el<HTMLButtonElement>("pair-scan"),
   choose: el("choose"),
   targets: el("targets"),
   chooseCancel: el<HTMLButtonElement>("choose-cancel"),
@@ -154,10 +157,12 @@ const ui = {
   autoName: el("auto-name"),
   autoReceive: el<HTMLInputElement>("auto-receive"),
   input: el<HTMLInputElement>("files"),
+  inputAny: el<HTMLInputElement>("files-any"),
   actions: el("actions"),
   addComputer: el<HTMLButtonElement>("add-computer"),
   manage: el<HTMLButtonElement>("manage"),
   computers: el("computers"),
+  computersLead: el("computers-lead"),
   computerList: el<HTMLUListElement>("computer-list"),
   computersDone: el<HTMLButtonElement>("computers-done"),
   pushLabel: el("push-label"),
@@ -174,7 +179,8 @@ const ui = {
 };
 
 function show(section: HTMLElement) {
-  for (const s of [ui.pick, ui.choose, ui.incoming, ui.busy, ui.end, ui.computers]) s.hidden = s !== section;
+  for (const s of [ui.pick, ui.pair, ui.choose, ui.incoming, ui.busy, ui.end, ui.computers])
+    s.hidden = s !== section;
   // WHY: a header button would cover the transfer or offer screen while it runs on.
   ui.actions.hidden = section === ui.busy || section === ui.incoming;
 }
@@ -356,7 +362,7 @@ function stopped(r: Reply, c: Computer) {
   const text =
     r.result === "cancelled"
       ? `Cancelled on ${nameOf(c)}.`
-      : `Sending failed${r.reason ? `: ${r.reason}` : ""}. Files already sent were kept.`;
+      : "Sending failed. Files already sent were kept."; // WHY: raw machine reasons mean nothing to the user
   finish(text, "bad", "Send again", pickAgain);
 }
 
@@ -642,11 +648,13 @@ async function shareGroup(group: Saved[]) {
   }
 }
 
-ui.input.addEventListener("change", () => {
-  const files = Array.from(ui.input.files ?? []);
-  ui.input.value = ""; // picking the same files again still fires `change`
-  if (files.length > 0) void chooseTarget(files);
-});
+for (const input of [ui.input, ui.inputAny]) {
+  input.addEventListener("change", () => {
+    const files = Array.from(input.files ?? []);
+    input.value = ""; // picking the same files again still fires `change`
+    if (files.length > 0) void chooseTarget(files);
+  });
+}
 
 /** Other phones reachable through one computer; [] if they can't be listed. */
 async function peersOf(c: Computer): Promise<Target[]> {
@@ -816,6 +824,7 @@ async function setPush(on: boolean) {
 ui.pushBox.addEventListener("change", () => void setPush(ui.pushBox.checked));
 
 function openComputers() {
+  ui.computersLead.textContent = `Computers (${computers.length} of ${MAX_COMPUTERS})`;
   ui.computerList.replaceChildren(
     ...computers.map((c) => {
       const li = document.createElement("li");
@@ -846,8 +855,19 @@ function openComputers() {
       forget.className = "forget";
       forget.textContent = "Forget";
       forget.onclick = () => {
-        forget.disabled = true;
-        void forgetAndReload(c);
+        if (forget.dataset.armed) {
+          forget.disabled = true;
+          void forgetAndReload(c);
+          return;
+        }
+        // WHY: forgetting is irreversible and rotates the push key; a stray tap
+        // must not sever a pairing. Second tap inside the window confirms.
+        forget.dataset.armed = "1";
+        forget.textContent = "Tap again to forget";
+        setTimeout(() => {
+          delete forget.dataset.armed;
+          forget.textContent = "Forget";
+        }, 4000);
       };
       li.append(info, forget);
       return li;
@@ -863,9 +883,11 @@ const CAMERA_DENIED =
 
 /** The screen with no computers yet: scan the first pairing. */
 function showFirstScan() {
-  ui.subtitle.textContent = "Scan the QR code in Yon on your computer (Settings → Phones → Pair a phone).";
-  finish("", "ok", "Add computer", () => void addFromScan());
+  ui.subtitle.textContent = "Not paired yet";
+  show(ui.pair);
 }
+
+ui.pairScan.addEventListener("click", () => void addFromScan());
 
 /** Back action: the pick screen, or the first-scan screen when there are no computers. */
 function home() {
@@ -920,6 +942,62 @@ window.addEventListener("pagehide", () => {
   for (const c of computers) c.conn.transport.close?.();
 });
 
+// ---- Home Screen card ----
+
+type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+let installEvent: InstallEvent | null = null;
+// WHY: module state, not just storage, so "Later" hides the card this visit even when storage throws.
+let installDismissed = isDismissed(storage());
+
+/** Shows exactly one of the card's blocks, or hides the card (decision in install.ts). */
+function renderInstall() {
+  const mode = installMode({ ios, standalone, hasPrompt: installEvent !== null, dismissed: installDismissed });
+  el("install").hidden = mode === "none";
+  el("install-prompt").hidden = mode !== "prompt";
+  el("install-ios").hidden = mode !== "ios-steps";
+  el("install-android").hidden = mode !== "android-steps";
+  // WHY: the old tip repeats the card's steps; it is only the fallback after Later.
+  el("add-home").hidden = standalone || mode !== "none";
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installEvent = e as InstallEvent;
+  renderInstall(); // a late event upgrades the text steps to the button
+});
+window.addEventListener("appinstalled", () => {
+  installDismissed = true;
+  try {
+    storage()?.setItem(DISMISSED_KEY, "1");
+  } catch {
+    // WHY: blocked storage only means the card may return next visit.
+  }
+  renderInstall();
+});
+el("install-go").addEventListener("click", async () => {
+  const ev = installEvent;
+  if (!ev) return;
+  try {
+    await ev.prompt();
+    // WHY: accepted → hide the card now; `appinstalled` persists it.
+    if ((await ev.userChoice).outcome === "accepted") installDismissed = true;
+  } catch {
+    // ignore: the event is single-use either way
+  }
+  // WHY: prompt() works once; a dismissed prompt falls back to the manual steps.
+  installEvent = null;
+  renderInstall();
+});
+el("install-later").addEventListener("click", () => {
+  installDismissed = true;
+  try {
+    storage()?.setItem(DISMISSED_KEY, "1");
+  } catch {
+    // WHY: blocked storage only means the card returns next visit.
+  }
+  renderInstall();
+});
+
 // ---- Start ----
 
 async function init() {
@@ -970,6 +1048,7 @@ async function init() {
   }
   el("title").textContent = computers.length === 1 ? `Send to ${computers[0].name}` : "Send with Yon";
   ui.subtitle.textContent = "Paired with Yon";
+  renderInstall();
   show(ui.pick);
 }
 

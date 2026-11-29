@@ -26,12 +26,91 @@
       </header>
 
       <section id="pick" hidden>
-        <input id="files" type="file" multiple />
-        <label class="big" for="files">Send photos &amp; files</label>
+        <input id="files" type="file" multiple accept="image/*,video/*" />
+        <label class="big" for="files">Send photos &amp; videos</label>
+        <input id="files-any" type="file" multiple />
+        <label class="big" for="files-any">Send any file</label>
+        <p class="hint">Photos &amp; videos opens your gallery; any file opens the file manager.</p>
+        <div id="install" class="card" hidden>
+          <h2>Put Yon on your Home Screen</h2>
+          <div id="install-prompt" hidden>
+            <button id="install-go" class="big" type="button">Install Yon</button>
+          </div>
+          <ol id="install-android" hidden>
+            <li>Tap the menu ⋮</li>
+            <li>Tap Install app or Add to Home screen</li>
+          </ol>
+          <div id="install-ios" hidden>
+            <figure>
+              <svg viewBox="0 0 200 110" aria-hidden="true">
+                <rect class="pg" x="1" y="1" width="198" height="108" rx="10" />
+                <circle class="row" cx="24" cy="86" r="15" />
+                <path class="ic" d="M26 79l-7 7 7 7" />
+                <rect class="row" x="46" y="71" width="108" height="30" rx="15" />
+                <rect class="ic" x="56" y="81" width="11" height="9" rx="2" />
+                <text class="lbl" x="100" y="90" text-anchor="middle">127.0.0.1</text>
+                <path class="ic" d="M138 90a5 5 0 1 1 1-6" />
+                <circle class="row" cx="176" cy="86" r="15" />
+                <path class="ic" d="M169 86h.1M176 86h.1M183 86h.1" />
+                <circle class="ring" cx="176" cy="86" r="19" />
+              </svg>
+              <figcaption>Tap ⋯</figcaption>
+            </figure>
+            <figure>
+              <svg viewBox="0 0 200 110" aria-hidden="true">
+                <rect class="pg" x="1" y="1" width="198" height="108" rx="10" />
+                <rect class="row" x="50" y="8" width="140" height="94" rx="14" />
+                <rect class="ring" x="56" y="16" width="128" height="26" rx="8" />
+                <rect class="ic" x="66" y="26" width="12" height="10" rx="2" />
+                <path class="ic" d="M72 30V20M68 23l4-4 4 4" />
+                <text class="lbl" x="88" y="33">Share</text>
+                <rect class="txt" x="66" y="52" width="10" height="10" rx="2" />
+                <rect class="txt" x="88" y="55" width="80" height="5" rx="2" />
+                <rect class="txt" x="66" y="72" width="10" height="10" rx="2" />
+                <rect class="txt" x="88" y="75" width="64" height="5" rx="2" />
+              </svg>
+              <figcaption>Tap Share (older iPhones: Share is in the bottom bar)</figcaption>
+            </figure>
+            <figure>
+              <svg viewBox="0 0 200 110" aria-hidden="true">
+                <rect class="pg" x="1" y="1" width="198" height="108" rx="10" />
+                <rect class="row" x="12" y="14" width="176" height="22" rx="6" />
+                <rect class="row" x="12" y="44" width="176" height="22" rx="6" />
+                <rect class="row" x="12" y="74" width="176" height="22" rx="6" />
+                <rect class="ring" x="8" y="40" width="184" height="30" rx="8" />
+                <rect class="ic" x="20" y="48" width="14" height="14" rx="3" />
+                <path class="ic" d="M27 51v8M23 55h8" />
+                <text class="lbl" x="44" y="59">Add to Home Screen</text>
+              </svg>
+              <figcaption>Tap Add to Home Screen</figcaption>
+            </figure>
+            <figure>
+              <svg viewBox="0 0 200 110" aria-hidden="true">
+                <rect class="pg" x="1" y="1" width="198" height="108" rx="10" />
+                <text class="lbl" x="14" y="23">Cancel</text>
+                <rect class="ring" x="148" y="8" width="42" height="22" rx="11" />
+                <text class="lbl" x="169" y="23" text-anchor="middle">Add</text>
+                <rect class="row" x="14" y="44" width="30" height="30" rx="7" />
+                <rect class="txt" x="56" y="55" width="100" height="5" rx="2" />
+                <rect class="txt" x="56" y="66" width="70" height="4" rx="2" />
+              </svg>
+              <figcaption>Tap Add</figcaption>
+            </figure>
+          </div>
+          <button id="install-later" class="quiet" type="button">Later</button>
+        </div>
         <p class="hint" id="add-home" hidden>
           Tip: tap Share, then “Add to Home Screen”. Next time just tap the Yon icon.
         </p>
         <p class="hint">Keep this page open to receive files from the computer.</p>
+      </section>
+
+      <section id="pair" hidden>
+        <p class="lead">Pair with your computer</p>
+        <p>Open Yon on your computer, then scan its pairing code with this phone.</p>
+        <p class="hint">In Yon: Settings → Phones → Pair a phone.</p>
+        <button id="pair-scan" class="big" type="button">Scan pairing code</button>
+        <p class="hint pulse" id="pair-wait">Waiting for the scan…</p>
       </section>
 
       <section id="choose" hidden>
@@ -52,7 +131,7 @@
       </section>
 
       <section id="computers" hidden>
-        <p class="lead">Computers</p>
+        <p class="lead" id="computers-lead">Computers</p>
         <ul id="computer-list" class="files"></ul>
         <label id="push-label" class="push" hidden>
           <input id="push" type="checkbox" />
@@ -66,7 +145,7 @@
         <p id="status"></p>
         <div class="bar"><div id="fill"></div></div>
         <p class="hint" id="detail"></p>
-        <p class="hint" id="keep-open">Keep this screen open while sending.</p>
+        <p class="hint" id="keep-open">Switching apps is fine — the transfer resumes when you come back.</p>
         <button id="cancel" type="button">Cancel</button>
       </section>
 

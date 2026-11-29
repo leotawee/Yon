@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-28T17:20:00Z",
+  "title": "Design System: Yon",
+  "extensions": {
+    "colorMeta": {
+      "marigold": {
+        "role": "primary",
+        "displayName": "Marigold (ดาวเรือง) — brand yellow",
+        "canonical": "#FEDD00",
+        "tonalRamp": [
+          "#FEDD00"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1e222b",
+        "tonalRamp": [
+          "#1e222b",
+          "#eceef2"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f5f6f8",
+        "tonalRamp": [
+          "#f5f6f8",
+          "#181b21"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#ffffff",
+          "#22262e"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#676d7c",
+        "tonalRamp": [
+          "#676d7c",
+          "#8e95a5"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#e3e6eb",
+        "tonalRamp": [
+          "#e3e6eb",
+          "#323741"
+        ]
+      },
+      "avatar": {
+        "role": "neutral",
+        "displayName": "Avatar",
+        "canonical": "#e9ecf1",
+        "tonalRamp": [
+          "#e9ecf1",
+          "#2b3039"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Ok Green",
+        "canonical": "#1f7d55",
+        "tonalRamp": [
+          "#1f7d55",
+          "#5cc596"
+        ]
+      },
+      "bad": {
+        "role": "tertiary",
+        "displayName": "Bad Red",
+        "canonical": "#c13a3a",
+        "tonalRamp": [
+          "#c13a3a",
+          "#f07878"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The single stage h1 only."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sheet titles, device names, button labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Paragraphs; 15px desktop, 17px phone page."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Status lines, sizes, tray text; muted or functional tone."
+      },
+      "initials": {
+        "displayName": "Initials",
+        "purpose": "Two letters inside a device circle."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating-small",
+        "value": "0 1px 1px rgb(20 24 32 / 0.04), 0 14px 34px -14px rgb(20 24 32 / 0.22)",
+        "purpose": "Orbit avatars, device rows, tray, update bar (light); dark twin: 0 1px 1px rgb(0 0 0 / 0.2), 0 18px 40px -16px rgb(0 0 0 / 0.6)."
+      },
+      {
+        "name": "sheet",
+        "value": "inset 0 1px 0 var(--glass-edge), 0 30px 70px -24px rgb(0 0 0 / 0.45)",
+        "purpose": "Modal sheets — the only 70px falloff in the system."
+      },
+      {
+        "name": "fab-glow",
+        "value": "inset 0 1px 0 var(--glass-edge), 0 12px 32px -10px color-mix(in oklab, var(--accent) 70%, transparent)",
+        "purpose": "The pair fab; its glow is the accent itself."
+      },
+      {
+        "name": "drag-lift",
+        "value": "0 0 0 3px var(--accent), 0 12px 30px -12px color-mix(in oklab, var(--accent) 60%, transparent)",
+        "purpose": "The device under dragged files, with translateY(-3px) scale(1.06)."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 2px var(--bg), 0 0 0 4px var(--ink)",
+        "purpose": "Global :focus-visible — the ink ring carries WCAG 2.2 §2.4.11 contrast, not the accent."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out-strong",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Default easing for state transitions; also exposed to Tailwind as --ease-snappy."
+      },
+      {
+        "name": "ring-update",
+        "value": "stroke-dashoffset 120ms linear",
+        "purpose": "Progress ring follow; linear because it tracks bytes, not UI intent."
+      },
+      {
+        "name": "surface-fade",
+        "value": "opacity 240ms var(--ease-out-strong)",
+        "purpose": "Sheets and popovers materializing."
+      },
+      {
+        "name": "micro-shift",
+        "value": "transform 150ms var(--ease-out-strong), filter 150ms var(--ease-out-strong)",
+        "purpose": "Button hover/active; dropped under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stage-max",
+        "value": "760px content width"
+      },
+      {
+        "name": "list-mode",
+        "value": "5+ devices switch from circle orbit to searchable glass list (LIST_FROM)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one marigold action on a screen; send, receive, done.",
+      "html": "<button class=\"primary\" type=\"button\">Send</button>",
+      "css": ".primary { background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 600; border: 0; border-radius: var(--radius-control); padding: 10px 20px; cursor: pointer; }\n.primary:disabled { opacity: 0.45; cursor: default; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary/cancel actions; transparent with hairline border.",
+      "html": "<button class=\"quiet\" type=\"button\">Cancel</button>",
+      "css": ".quiet { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 16px; font: inherit; cursor: pointer; }"
+    },
+    {
+      "name": "Device Avatar",
+      "kind": "custom",
+      "refersTo": "device-avatar",
+      "description": "The signature component: a 96px circle that is also the send button.",
+      "html": "<button class=\"avatar\" type=\"button\" title=\"Send files to MacBook\"><span class=\"initials\">MB</span><svg class=\"progress-ring\" viewBox=\"0 0 100 100\" aria-hidden><circle cx=\"50\" cy=\"50\" r=\"46\" /></svg></button>",
+      "css": ".avatar { position: relative; width: 96px; height: 96px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: var(--avatar); font: inherit; cursor: pointer; }\n.avatar:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }\n.initials { font-size: 26px; font-weight: 600; letter-spacing: 0.02em; }"
+    },
+    {
+      "name": "Sheet",
+      "kind": "custom",
+      "refersTo": "sheet",
+      "description": "Every modal: thickest glass, dim-only backdrop, safe action auto-focused.",
+      "html": "<dialog class=\"sheet\"><h2 id=\"t\">Send to MacBook</h2><div class=\"actions\"><button class=\"quiet\" type=\"button\">Cancel</button><button class=\"primary\" type=\"button\" autofocus>Send</button></div></dialog>",
+      "css": ".sheet { background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-blur-thick); backdrop-filter: var(--glass-blur-thick); border: 1px solid var(--glass-line); border-radius: var(--radius-sheet); box-shadow: inset 0 1px 0 var(--glass-edge), 0 30px 70px -24px rgb(0 0 0 / 0.45); }\n.sheet::backdrop { background: rgb(20 22 28 / 0.36); }"
+    },
+    {
+      "name": "Pair Fab",
+      "kind": "button",
+      "refersTo": "pair-fab",
+      "description": "The always-in-reach pair action; accent glass pill, fixed bottom-right.",
+      "html": "<button class=\"pair-fab\" type=\"button\"><svg viewBox=\"0 0 24 24\" aria-hidden><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.2\" /><path d=\"M11 18.5h2\" /><path d=\"M19.5 8v4M17.5 10h4\" /></svg><span>Pair a phone</span></button>",
+      "css": ".pair-fab { position: fixed; right: 24px; bottom: 24px; z-index: 10; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 20px 10px 16px; border: 1px solid var(--glass-edge); border-radius: 999px; background: color-mix(in oklab, var(--accent) 85%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: inset 0 1px 0 var(--glass-edge), 0 12px 32px -10px color-mix(in oklab, var(--accent) 70%, transparent); font-weight: 600; color: var(--accent-ink); cursor: pointer; }\n.pair-fab svg { width: 20px; height: 20px; fill: none; stroke: var(--accent-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Open Palm (มือที่โยน)",
+    "overview": "Yon looks like an open palm held out: relaxed, always ready to give, asking nothing back. The stage declares its one idea and obeys it — devices are big friendly circles, progress is a marigold ring around the device you tossed to, and everything else stays quiet. Floating surfaces are real glass: structural material that communicates what floats above the stage, not decoration. Every control answers every state with the same calm voice: nothing jumps, nothing shouts, nothing lies.",
+    "keyCharacteristics": [
+      "One accent voice, spent on exactly one element per screen",
+      "Liquid glass only on large floating surfaces; small controls stay translucent without blur",
+      "Depth = floating order expressed through glass opacity + shadow scale",
+      "Circles everywhere devices appear; the ring is the only progress indicator",
+      "Every motion has a reduced-motion answer; every glass effect a reduced-transparency answer"
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule",
+        "body": "The marigold accent is spent on at most one live element per screen. If two things glow, neither does.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Blob Rule",
+        "body": "A drop target is an outline + lift, never a filled accent disc.",
+        "section": "colors"
+      },
+      {
+        "name": "The AA Floor Rule",
+        "body": "Muted/Ok/Bad tokens hold ≥4.5:1 at their real sizes; changing a color means re-checking every pair it touches.",
+        "section": "colors"
+      },
+      {
+        "name": "The Blur-Budget Rule",
+        "body": "Backdrop blur only on the few large floating surfaces; small controls get tint + bright edge without it.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Escape Hatch Rule",
+        "body": "Every material effect answers prefers-reduced-motion, prefers-reduced-transparency.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Overflow-Wrap Rule",
+        "body": "Any user-controlled string gets overflow-wrap: anywhere; long content breaks the line, never the layout.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ink-Edge Rule",
+        "body": "#FEDD00 never acts as a bare indicator on a light surface — progress arcs, drop outlines, badges, and bar edges get an ink under-stroke; accent surfaces always carry ink text.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do spend marigold on one live element per screen",
+      "Do give every new color a dark twin in the same :root blocks and re-check contrast at real font sizes",
+      "Do put WHY comments on non-obvious decisions",
+      "Do scope new utilities through @theme inline so Tailwind follows the app tokens",
+      "Do answer motion and glass effects in the two escape-hatch media queries"
+    ],
+    "donts": [
+      "Don't fill a drop target with accent — outline + lift only",
+      "Don't add backdrop blur to a small control",
+      "Don't style new components in raw Tailwind utilities when a token class exists",
+      "Don't claim an ARIA pattern without its keyboard semantics",
+      "Don't animate without a reduced-motion answer"
+    ]
+  }
+}

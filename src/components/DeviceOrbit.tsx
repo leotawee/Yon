@@ -93,6 +93,12 @@ export default function DeviceOrbit({
         <div className="device">
           <span className="avatar searching" aria-hidden />
           <p className="hint">Open Yon on another computer on this Wi-Fi, or pair a phone.</p>
+          <p className="ghost-drop">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+            </svg>
+            Drop files here once a device appears
+          </p>
         </div>
       </div>
     );

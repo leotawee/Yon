@@ -59,6 +59,23 @@ export default function App() {
   const [state, setState] = useState<AppState | null>(null);
   /** Device id → when files were last sent to it; orders the picker. Not saved. */
   const [recent, setRecent] = useState<Record<string, number>>({});
+  /** Device id → skip the confirm sheet for that device. Frontend-only (the
+   *  send flow lives here), like `recent`; blocked storage just means ask
+   *  again after a restart. */
+  const [autoSend, setAutoSend] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("yon.autoSend") ?? "{}") as Record<string, boolean>;
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("yon.autoSend", JSON.stringify(autoSend));
+    } catch {
+      // blocked storage only loses the preference, never a file
+    }
+  }, [autoSend]);
   const [fatal, setFatal] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ device: Device; selection: Selection } | null>(null);
@@ -75,6 +92,9 @@ export default function App() {
   const [stopping, setStopping] = useState<Device | null>(null);
   /** Phone the user asked to remove; asks before unpairing. */
   const [removing, setRemoving] = useState<Device | null>(null);
+  /** Asks before wiping Activity: it also makes Yon forget where received
+   *  files were saved, which no other action does. */
+  const [clearing, setClearing] = useState(false);
   /** Files are being dragged over the window; the device id under them, if any. */
   const [dragging, setDragging] = useState<{
     over: string | null;
@@ -172,12 +192,13 @@ export default function App() {
             : { over, files, folders };
         }),
       ),
-      // WHY: a drop is a deliberate gesture, but the send still goes through
-      // the confirm sheet (or the picker when it missed a device).
+      // WHY: a drop is a deliberate gesture; it still passes the confirm
+      // sheet unless this device is set to send without asking (or the
+      // picker, when it missed a device).
       on("dropped", ({ selection, x, y }) => {
         setDragging(null);
         const device = deviceAt(x, y);
-        if (device?.compatible) setConfirm({ device, selection });
+        if (device?.compatible) deliverRef.current(device, selection);
         else setShared(selection);
       }),
       on("selection-error", (message) => {
@@ -256,7 +277,7 @@ export default function App() {
     setError(null);
     try {
       const selection = await (folders ? api.pickFolders() : api.pickFiles());
-      if (selection) setConfirm({ device, selection });
+      if (selection) deliverRef.current(device, selection);
     } catch (e) {
       setError(errorText(e));
     }
@@ -300,6 +321,20 @@ export default function App() {
     sendTo(confirm.device, confirm.selection);
   }, [confirm, sendTo]);
 
+  /** Every send enters here: straight through for devices set to "Send
+   *  without asking", the confirm sheet for everyone else. */
+  const deliver = useCallback(
+    (device: Device, selection: Selection) => {
+      if (autoSend[device.id]) void sendTo(device, selection);
+      else setConfirm({ device, selection });
+    },
+    [autoSend, sendTo],
+  );
+  // WHY: a ref — the once-only listener effect above reads the latest
+  // `deliver` without re-subscribing (same trick as `devicesRef`).
+  const deliverRef = useRef(deliver);
+  deliverRef.current = deliver;
+
   const answer = useCallback(
     (accept: boolean, trust: boolean) => {
       if (!incoming) return;
@@ -339,12 +374,20 @@ export default function App() {
     const folder: MenuItem[] = d.compatible
       ? [{ label: "Send a folder…", onSelect: () => void pickFor(d, true) }]
       : [];
+    const ask: MenuItem[] = d.compatible
+      ? [
+          autoSend[d.id]
+            ? { label: "Ask before sending", onSelect: () => setAutoSend((m) => ({ ...m, [d.id]: false })) }
+            : { label: "Send without asking", onSelect: () => setAutoSend((m) => ({ ...m, [d.id]: true })) },
+        ]
+      : [];
     if (d.os === "phone") {
-      return [...folder, { label: "Remove phone…", danger: true, onSelect: () => setRemoving(d) }];
+      return [...folder, ...ask, { label: "Remove phone…", danger: true, onSelect: () => setRemoving(d) }];
     }
     if (trusted.has(d.id)) {
       return [
         ...folder,
+        ...ask,
         {
           label: "Stop accepting automatically",
           onSelect: () =>
@@ -355,7 +398,7 @@ export default function App() {
         },
       ];
     }
-    return folder;
+    return [...folder, ...ask];
   };
   const cancelFor = (d: Device) => {
     const entry = Object.entries(outgoing).find(([, o]) => o.deviceId === d.id && !o.result);
@@ -477,21 +520,13 @@ export default function App() {
       )}
 
       {/* Always in reach, however long the device list gets. */}
-      <button
-        type="button"
-        onClick={() => setPairing(true)}
-        className="fixed right-6 bottom-6 z-10 flex min-h-12 items-center gap-2 rounded-full border border-white/40 bg-accent/85 py-3 pr-5 pl-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_12px_32px_-10px_var(--accent)] backdrop-blur-xl backdrop-saturate-150 transition-[transform,filter] duration-150 ease-snappy hover:brightness-105 motion-safe:active:scale-[0.97]"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          aria-hidden
-          className="size-5 fill-none stroke-accent-ink stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"
-        >
+      <button type="button" onClick={() => setPairing(true)} className="pair-fab">
+        <svg viewBox="0 0 24 24" aria-hidden>
           <rect x="7" y="2.5" width="10" height="19" rx="2.2" />
           <path d="M11 18.5h2" />
           <path d="M19.5 8v4M17.5 10h4" />
         </svg>
-        <span className="font-semibold text-accent-ink">Pair a phone</span>
+        <span>Pair a phone</span>
       </button>
       {update && <UpdateBar update={update} onLater={() => setUpdate(null)} />}
       <footer>
@@ -517,15 +552,26 @@ export default function App() {
         <ActivitySheet
           entries={history}
           onReveal={(id) => api.reveal(id).catch((e) => setError(errorText(e)))}
-          onClear={() => {
-            // Rust forgets the paths too; nothing of these transfers is kept.
-            for (const e of history) if (e.canReveal) api.forgetReceived(e.id);
-            setHistory([]);
-          }}
+          onClear={() => setClearing(true)}
           onClose={() => {
             activityOpenRef.current = false;
             setActivityOpen(false);
           }}
+        />
+      )}
+      {clearing && (
+        <AskSheet
+          title="Clear all activity?"
+          body="The list is emptied, and Yon forgets where received files were saved — Show stops working for them. The files themselves stay where they are."
+          keep="Keep activity"
+          confirm="Clear"
+          onConfirm={() => {
+            // Rust forgets the paths too; nothing of these transfers is kept.
+            for (const e of history) if (e.canReveal) api.forgetReceived(e.id);
+            setHistory([]);
+            setClearing(false);
+          }}
+          onClose={() => setClearing(false)}
         />
       )}
       {confirm && (

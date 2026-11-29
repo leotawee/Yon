@@ -15,7 +15,7 @@ const SCREEN = "#181b21";
 const CARD = "#22262e";
 const INK = "#eceef2";
 const MUTED = "#8e95a5";
-const ACCENT = "#f2b53a";
+const ACCENT = "#FEDD00";
 
 /** Literal phone mock that loops through the pairing steps (CSS-only motion). */
 export default function PhoneTutorial({ variant, computer, steps }: Props) {
