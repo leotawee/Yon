@@ -63,10 +63,37 @@ button:disabled {
 
 :focus-visible {
   outline: none;
-  /* WHY: the accent alone is ~2:1 on --bg — under WCAG 2.2 §2.4.11's 3:1 for
+  /* WHY: the accent alone is ~1.25:1 on --bg — under WCAG 2.2 §2.4.11's 3:1 for
      focus indicators. The ink ring carries the contrast; the bg gap keeps it
-     off the control. */
+     off the control. Controls with their own box-shadow re-state the halo
+     after it below — box-shadow doesn't compose. */
   box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--ink);
+}
+
+/* Glass controls restyle their own box-shadow, which outranks the bare
+   :focus-visible rule; re-append the halo after their rest shadow. */
+.orbit button.avatar:focus-visible,
+.device-search:focus-visible {
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--glass-shadow),
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--ink);
+}
+
+.pair-fab:focus-visible {
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 12px 32px -10px color-mix(in oklab, var(--accent) 70%, transparent),
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--ink);
+}
+
+.pair-switch button[aria-pressed="true"]:focus-visible {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.15),
     0 0 0 2px var(--bg),
     0 0 0 4px var(--ink);
 }

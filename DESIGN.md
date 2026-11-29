@@ -132,8 +132,8 @@ A warm paper neutral field with a single marigold voice and two functional tones
 
 ### Functional
 - **Ok** (#1f7d55, dark #5cc596): success status text and paired confirmations, ≥4.5:1 at 13px (AA).
-- **Bad** (#c13a3a, dark #f07878): errors and destructive labels. Dark mode pairs it with **Bad Ink** (#181b21) — white text on the lighter dark red would drop to ~2.6:1 (styles.css:26-27).
-- **Glass vocabulary** (`rgb(255 255 255 / 0.56)` tint, `0.74` thick, `0.45` hover; dark twins in styles.css:1140-1148): the floating surfaces' material. Carried in the sidecar.
+- **Bad** (#c13a3a, dark #f07878): errors and destructive labels. Dark mode pairs it with **Bad Ink** (#181b21) — white text on the lighter dark red would drop to ~2.6:1 (styles.css:39).
+- **Glass vocabulary** (`rgb(255 255 255 / 0.56)` tint, `0.74` thick, `0.45` hover; dark twins in styles.css:1187-1192): the floating surfaces' material. Carried in the sidecar.
 
 ### Named Rules
 **The One Voice Rule.** The marigold accent is spent on at most one live element per screen. If two things glow, neither does.
@@ -142,7 +142,7 @@ A warm paper neutral field with a single marigold voice and two functional tones
 
 **The AA Floor Rule.** Muted, Ok, and Bad tokens are chosen for ≥4.5:1 on their surfaces at their real sizes; changing a color value means re-checking every pair it touches.
 
-**The No-Blob Rule.** A drop target is an outline + lift, never a filled accent disc — a filled disc plus an outline reads as a glowing blob and hides the icon (styles.css:264-267).
+**The No-Blob Rule.** A drop target is an outline + lift, never a filled accent disc — a filled disc plus an outline reads as a glowing blob and hides the icon (styles.css:296-310).
 
 ## Typography
 
@@ -169,15 +169,15 @@ Single-column stage, centered and calm. The desktop window pads `18px 24px` with
 Glass is structural material: opacity + blur + a lit top edge communicate *how far* a surface floats, and the shadow scale matches it — bigger surface, higher float, heavier shadow. Depth order, bottom to top: the stage (flat, no glass) → orbit avatars and tray (light glass, soft local shadow) → header (clear until content scrolls beneath, then a glass edge) → sheets (thickest glass, 70px falloff) → the always-present backdrop glows (`body::before`, two fixed radial gradients that give the glass something to bend).
 
 ### Shadow Vocabulary
-- **Floating-small** (`--glass-shadow: 0 1px 1px rgb(20 24 32 / 0.04), 0 14px 34px -14px rgb(20 24 32 / 0.22)`; dark twin at styles.css:1178): orbit avatars, device-list rows, tray, update bar.
+- **Floating-small** (`--glass-shadow: 0 1px 1px rgb(20 24 32 / 0.04), 0 14px 34px -14px rgb(20 24 32 / 0.22)`; dark twin at styles.css:1192): orbit avatars, device-list rows, tray, update bar.
 - **Sheet** (`inset 0 1px 0 var(--glass-edge), 0 30px 70px -24px rgb(0 0 0 / 0.45)`): modals — the only 70px shadow in the system.
 - **Fab** (`inset 0 1px 0 var(--glass-edge), 0 12px 32px -10px accent/70%`): the pair button — its glow is the accent itself.
 - **Drag lift** (`0 0 0 3px accent, 0 12px 30px -12px accent/60%`): the device under dragged files, with `translateY(-3px) scale(1.06)`.
 
 ### Named Rules
-**The Blur-Budget Rule.** Backdrop blur (the expensive part) only on the few large floating surfaces; small controls get the translucent tint and bright edge without it (styles.css:1169-1175).
+**The Blur-Budget Rule.** Backdrop blur (the expensive part) only on the few large floating surfaces; small controls get the translucent tint and bright edge without it (styles.css:1174-1181).
 
-**The Escape Hatch Rule.** Every material effect answers `prefers-reduced-motion`, `prefers-reduced-transparency` (glass tokens collapse to `--surface`, blur to none), and `prefers-reduced-contrast` — the system must survive all three switched on (styles.css:1268+).
+**The Escape Hatch Rule.** Every material effect answers `prefers-reduced-motion` and `prefers-reduced-transparency` (glass tokens collapse to `--surface`, blur to none) — the system must survive both switched on (styles.css:1331+, 1392).
 
 ## Shapes
 
@@ -227,7 +227,7 @@ Buttons are calm and precise: they hold their shape across states, answer hover 
 - **Do** give every new color a dark twin in the same `:root` blocks, and re-check contrast pairs at the real font size (muted/ok/bad are AA commitments).
 - **Do** put WHY comments on non-obvious decisions — the codebase's mini-ADRs (`.progress-ring` renames, rtl save path, no-preflight Tailwind) are how the system defends itself.
 - **Do** scope new utilities through `@theme inline` (tailwind.css) so `bg-accent` and friends follow the app's tokens — one source of truth.
-- **Do** answer every motion and glass effect in the three escape-hatch media queries (motion, transparency, contrast).
+- **Do** answer every motion and glass effect in the two escape-hatch media queries (motion, transparency).
 
 ### Don't:
 - **Don't** fill a drop target with accent — outline + lift only (The No-Blob Rule).

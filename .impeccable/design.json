@@ -261,7 +261,7 @@
       "Do give every new color a dark twin in the same :root blocks and re-check contrast at real font sizes",
       "Do put WHY comments on non-obvious decisions",
       "Do scope new utilities through @theme inline so Tailwind follows the app tokens",
-      "Do answer motion and glass effects in the three escape-hatch media queries"
+      "Do answer motion and glass effects in the two escape-hatch media queries"
     ],
     "donts": [
       "Don't fill a drop target with accent — outline + lift only",

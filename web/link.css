@@ -293,8 +293,8 @@ button:focus-visible {
 
 input[type="checkbox"] {
   accent-color: var(--accent);
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1.5rem; /* 24px — WCAG 2.5.8 minimum; the label row is the 44px target */
+  height: 1.5rem;
   margin: 0;
 }
 
@@ -356,5 +356,7 @@ input[type="checkbox"] {
 .card svg .row { fill: var(--surface); stroke: var(--line); }
 .card svg .ic { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .card svg .txt { fill: var(--muted); }
-.card svg .ring { fill: none; stroke: var(--accent); stroke-width: 3; }
+/* WHY: ink, not bare accent — the yellow ring would sit at ~1.25:1 on the
+   light .pg background; Ink-Edge Rule. */
+.card svg .ring { fill: none; stroke: var(--ink); stroke-width: 3; }
 .card svg .lbl { fill: var(--ink); font: 600 9px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
