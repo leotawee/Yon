@@ -25,6 +25,7 @@ Yon (โยน, Thai for "to toss") sends files and folders between your Macs, W
 
 ## Updates
 
+- **2026-11-30:** Yon 0.2.8. The Android file chooser now offers Gallery and Google Photos, the phone page got a real first-run pairing screen, and **Send without asking** skips the confirm sheet per device. The accent color is a brighter marigold (#FEDD00) across the app, the phone page and the icons. [Changelog](CHANGELOG.md)
 - **2026-10-13:** Yon 0.2.7. The Yon icon shows up properly on the iPhone Home Screen. [Changelog](CHANGELOG.md)
 - **2026-10-13:** Yon 0.2.6. Notifications on the phone when a computer wants to send you files, Save to Photos on iPhone, receive automatically from your own computers. [Changelog](CHANGELOG.md)
 - **2026-10-09:** Yon 0.2.5. One Yon icon on your phone for all your computers (**Add computer** scans the code inside the icon), and Pair a phone shows the steps with an animation. [Changelog](CHANGELOG.md)

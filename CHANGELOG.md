@@ -2,19 +2,24 @@
 
 Known problems are in red boxes, with the version that fixes them and what to do if you're affected.
 
-## Unreleased
+## 0.2.8 — 2026-11-30
 
 ### New
 
 - **One code for every phone.** Pair a phone now shows one code. Pick **First time on this phone** or **Yon icon already on this phone** after the code is shown, not before.
 - **The phone page helps you put Yon on the Home Screen.** A card on the phone page has an **Install Yon** button on Android. On iPhone it shows three pictures of the steps.
+- **Send without asking.** In a device's ⋯ menu, **Send without asking** skips the confirm sheet for that device, so a drop goes straight out — the mirror of **Always accept**. **Ask before sending** brings the sheet back. The choice lives on this computer; blocked storage just means Yon asks again after a restart.
 
 ### Changed
 
 - **Reach from anywhere is on for new installs.** It works on any network. Transfers at home go through the relay, so they can be slower than Wi-Fi. Turn it off in Settings.
+- **A brighter marigold.** The accent color is now #FEDD00 across the app, the phone page and every icon. Progress rings, drag targets and badges pair it with a dark edge so it stays visible on light backgrounds.
+- **The phone page explains its two buttons.** **Send photos & videos** opens the gallery picker — on Android the chooser now offers Gallery and Google Photos. **Send any file** opens the file manager. A first-run pairing screen tells you exactly what to scan, and the progress bar stays visible in light mode.
+- Focus is visible again on the big send circles, the search field and the **Pair a phone** button, and every text color in light mode meets WCAG AA.
 
 ### Fixed
 
+- **Forgetting and clearing think twice.** Removing a phone already asked; now **Clear** in Activity asks too, and **Forget** on a computer needs a second tap within a few seconds — a stray tap no longer severs a pairing.
 - **Phone notifications show the Yon icon.** They used the desktop picture, which has transparent edges.
 
 ### Removed
