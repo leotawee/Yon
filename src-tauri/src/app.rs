@@ -1494,7 +1494,7 @@ pub async fn set_remote(
         next.remote = enabled;
         next.relay_url = relay_url;
         if enabled && settings::effective_relay(&next).is_none() {
-            return Err("Add a relay address under Advanced to turn this on.".into());
+            return Err("Add a relay address below to turn this on.".into());
         }
         next.ensure_room_secret()?;
         next.save(&state.data_dir)

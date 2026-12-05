@@ -2,41 +2,35 @@
    ring around the device you tossed to. Everything else stays quiet. */
 
 :root {
-  --bg: #f5f6f8;
-  --surface: #ffffff;
-  --ink: #1e222b;
-  --muted: #676d7c; /* ≥4.5:1 on --surface and --bg (WCAG AA) */
-  --line: #e3e6eb;
-  --accent: #FEDD00; /* brand yellow. WHY: ~12:1 with ink text; too light to
-    carry contrast on light surfaces alone — every accent indicator pairs it
-    with an ink edge (ring halo, drop outlines) instead of trusting it. */
-  --accent-ink: #1e222b;
-  --ok: #1f7d55; /* ≥4.5:1 on --surface/--bg at 13px status text (WCAG AA) */
-  --bad: #c13a3a; /* same; matches the phone page's tokens */
-  --bad-ink: #fff;
-  --avatar: #e9ecf1;
+  /* WHY light-dark(): one token set serves both schemes — the app targets
+     modern Tauri WebViews (WKWebView 17.5+, WebView2 123+), so no duplicated
+     media-query pair is maintained. Native UI (scrollbars, checkboxes) follows
+     color-scheme automatically. */
+  --bg: light-dark(#f5f6f8, #181b21);
+  --surface: light-dark(#ffffff, #22262e);
+  --ink: light-dark(#1e222b, #eceef2);
+  --muted: light-dark(#676d7c, #8e95a5); /* ≥4.5:1 on --surface and --bg (WCAG AA) */
+  --line: light-dark(#e3e6eb, #323741);
+  --accent: #FEDD00; /* brand yellow, same both modes: ~12:1 with ink text */
+  --accent-ink: light-dark(#1e222b, #181b21);
+  --ok: light-dark(#1f7d55, #5cc596); /* ≥4.5:1 on --surface/--bg at 13px status text (WCAG AA) */
+  --bad: light-dark(#c13a3a, #f07878);
+  --bad-ink: light-dark(#fff, #181b21); /* white on the lighter dark red is ~2.6:1; ink reads */
+  --avatar: light-dark(#e9ecf1, #2b3039);
+  --glass: var(--surface);
+  --glass-thick: var(--surface);
+  --glass-hover: var(--avatar);
+  --glass-edge: var(--line);
+  --glass-line: var(--line);
+  --glass-blur: none;
+  --glass-blur-thick: none;
+  --glass-shadow: 0 0 #0000;
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #181b21;
-    --surface: #22262e;
-    --ink: #eceef2;
-    --muted: #8e95a5;
-    --line: #323741;
-    --accent: #FEDD00; /* same brand yellow both modes: ~12.8:1 on dark ink */
-    --accent-ink: #181b21;
-    --ok: #5cc596;
-    --bad: #f07878;
-    /* WHY: white on the lighter dark-mode red is ~2.6:1; dark ink reads. */
-    --bad-ink: #181b21;
-    --avatar: #2b3039;
-  }
 }
 
 * {
@@ -251,7 +245,8 @@ h1 {
   width: 96px;
   height: 96px;
   border-radius: 0;
-  border: 0;
+  /* WHY: --avatar on light paper is ~1.1:1 — the hairline is the tile edge. */
+  border: 1px solid var(--line);
   padding: 0;
   display: grid;
   place-items: center;
@@ -589,7 +584,11 @@ button.avatar:disabled:has(.busy-bar) {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 3px;
+  height: 4px;
+  overflow: hidden;
+  /* WHY: the ink hairline tops the track — the accent fill alone is
+     ~1.3:1 on a light tile (same trick as the old ring-halo). */
+  border-top: 1px solid var(--ink);
   pointer-events: none;
   background: color-mix(in oklab, var(--ink) 15%, transparent);
 }
@@ -597,9 +596,6 @@ button.avatar:disabled:has(.busy-bar) {
 .busy-bar-fill {
   height: 100%;
   background: var(--accent);
-  /* WHY: ink under-edge — the accent strip alone is ~1.3:1 on a light
-     avatar; the hairline carries the contrast (same trick as ring-halo). */
-  box-shadow: 0 1px 0 var(--ink);
   transition: width 120ms linear;
 }
 
@@ -868,7 +864,6 @@ button.avatar:disabled:has(.busy-bar) {
   border-radius: 0;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.35);
 }
 
 /* WHY: scrolling a sheet must not scroll the app behind it — stop the
@@ -1154,7 +1149,10 @@ details .field {
   border-top: 1px solid var(--line);
 }
 
-.sheet .group:first-of-type {
+/* WHY: `h2 + .group` (not :first-of-type) — the Advanced group is a
+   <details>, the only one of its type, so :first-of-type stripped its
+   separator too and it ran straight into the group above. */
+.sheet form > h2 + .group {
   padding-top: 0;
   border-top: 0;
 }
@@ -1333,33 +1331,8 @@ details .field {
    opaque, more blur) the bigger the surface. Solid again for people who ask
    for less transparency, with a clear border when they ask for contrast. */
 
-:root {
-  /* WHY: flat system per brief (2026-12-06) — no translucency, no blur, no
-     glow; the glass tokens survive as aliases so their consumers stay valid. */
-  --glass: var(--surface);
-  --glass-thick: var(--surface);
-  --glass-hover: var(--avatar);
-  --glass-edge: var(--line);
-  --glass-line: var(--line);
-  --glass-blur: none;
-  --glass-blur-thick: none;
-  --glass-shadow: none;
-  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --glass: var(--surface);
-    --glass-thick: var(--surface);
-    --glass-hover: var(--avatar);
-    --glass-edge: var(--line);
-    --glass-line: var(--line);
-    --glass-shadow: none;
-  }
-}
-
-/* Blur (the expensive part) only on the few large floating surfaces; small
-   controls get the translucent tint and bright edge without it. */
+/* Blur consumers keep their (now no-op) filter lines; the token aliases in
+   :root flatten every surface to solid automatically. */
 .device-list ul,
 .tray li,
 .update-bar {
@@ -1564,10 +1537,8 @@ header.scrolled {
   border: 1px solid var(--glass-line);
   border-radius: 0;
   color: var(--ink);
-  background: var(--glass-thick);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: inset 0 1px 0 var(--glass-edge), 0 16px 40px -12px rgb(0 0 0 / 0.4);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
 .device-menu button {
@@ -1740,5 +1711,5 @@ header.scrolled {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  box-shadow: inset 0 0 0 1px var(--line);
 }

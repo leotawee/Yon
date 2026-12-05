@@ -6,10 +6,13 @@ Known problems are in red boxes, with the version that fixes them and what to do
 
 ### Fixed
 
-- **Devices show their initials.** The circles now carry each device's own letters ("14", "MP", "SM") instead of generic laptop/desktop/phone outlines; the status line under each name still says Windows, Mac or Phone.
+- **Flat, square, shadow-free.** The windows dropped the glass materials, backdrop blur, glows and every shadow — solid surfaces, hairline edges, sharp corners on every control, tile and sheet, in both color schemes.
+- **Devices show their initials.** The tiles now carry each device's own letters ("14", "MP", "SM") instead of generic laptop/desktop/phone outlines; the status line under each name still says Windows, Mac or Phone.
+- **Settings are grouped and sorted.** "Reach from anywhere" is its own section with the relay address right beside its toggle (the address used to live under Advanced, far from the switch that needs it); Advanced keeps only the port; section titles read as titles.
+- **Progress is a strip, not a ring.** A flat marigold strip runs along the bottom edge of the device tile that's busy; indeterminate sends sweep, reduced-motion keeps them still.
 - **Empty Activity is centered and readable.** The empty sheet now shows a proper centered message with the privacy note, instead of a single floating line of text.
 - **Selected text and scrollbars follow the palette.** Selection is a marigold-tinted wash; scrollbars use quiet palette thumbs that stay visible on both color schemes.
-- **Everything fits the smallest window.** At 640×480 the orbit previously wrapped and pushed the "You appear as" line off-screen; the stage now compacts (smaller circles, tighter rhythm, one row of devices) so the identity footer and Pair a phone stay visible.
+- **Everything fits the smallest window.** At 640×480 the orbit previously wrapped and pushed the "You appear as" line off-screen; the stage now compacts (smaller tiles, tighter rhythm, one row of devices) so the identity footer and Pair a phone stay visible.
 - **The drop outline is visible on light backgrounds.** While dragging files, the dashed edge that marks the drop area now pairs the marigold with ink, so it no longer fades into light wallpaper.
 
 ### Known problems
