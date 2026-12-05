@@ -17,6 +17,7 @@
   --avatar: #e9ecf1;
   --radius-sheet: 18px;
   --radius-control: 10px;
+  --radius-drop-zone: 28px;
   color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
   font-size: 15px;
@@ -193,6 +194,28 @@ footer strong {
   padding-top: 12px;
 }
 
+/* WHY: the window's minimum is 640x480 — a wrapped orbit plus the identity
+   footer must still fit without scrolling at that size. */
+@media (max-height: 540px) {
+  .stage {
+    gap: 12px;
+    padding: 8px 0 4px;
+  }
+
+  .avatar:not(.small) {
+    width: 84px;
+    height: 84px;
+  }
+
+  .avatar:not(.small) .initials {
+    font-size: 22px;
+  }
+
+  .device-status {
+    margin-top: -4px;
+  }
+}
+
 h1 {
   margin: 0;
   font-size: 22px;
@@ -219,6 +242,15 @@ h1 {
   align-items: center;
   gap: 10px;
   text-align: center;
+}
+
+/* WHY: at the 640px minimum width three 168px slots wrap to two rows and
+   push the identity footer off-screen; three up in one row keeps the whole
+   stage visible at the smallest real window. */
+@media (max-width: 700px) {
+  .device {
+    width: 148px;
+  }
 }
 
 .avatar {
@@ -356,22 +388,89 @@ button.avatar:disabled:has(.progress-ring) {
   }
 }
 
-/* ---------- device icons ---------- */
+/* ---------- drop zone: the stage while files are dragged ---------- */
 
-.device-icon {
-  width: 40px;
-  height: 40px;
+/* Token class, not raw Tailwind utilities — the stage's drop target is a
+   system component. At rest it is invisible; while dragging it becomes the
+   dashed accent outline the No-Blob Rule allows. */
+.drop-zone {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 760px;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 16px;
+  border: 2px dashed transparent;
+  border-radius: var(--radius-drop-zone, 28px);
+  transition:
+    background-color 200ms var(--ease-snappy, ease-out),
+    border-color 200ms var(--ease-snappy, ease-out),
+    transform 200ms var(--ease-snappy, ease-out);
+}
+
+.drop-zone.on {
+  background: color-mix(in oklab, var(--accent) 5%, transparent);
+  border-color: var(--accent);
+}
+
+/* WHY: Ink-Edge Rule — bare #FEDD00 is ~1.3:1 on light paper, so the light
+   scheme darkens the edge with ink; dark keeps the brand yellow full. */
+@media (prefers-color-scheme: light) {
+  .drop-zone.on {
+    border-color: color-mix(in oklab, var(--accent) 72%, var(--ink));
+    background: color-mix(in oklab, var(--accent) 7%, transparent);
+  }
+}
+
+.drop-zone-chip {
+  pointer-events: none;
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition:
+    opacity 200ms var(--ease-snappy, ease-out),
+    transform 200ms var(--ease-snappy, ease-out);
+}
+
+.drop-zone-chip.on {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+.drop-zone-chip-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
+  stroke: var(--accent);
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.avatar.small .device-icon {
-  width: 22px;
-  height: 22px;
-  stroke-width: 1.7;
+@media (prefers-reduced-motion: reduce) {
+  .drop-zone,
+  .drop-zone-chip {
+    transition: none;
+  }
+
+  .drop-zone-chip.on {
+    transform: translateX(-50%);
+  }
 }
 
 /* ---------- many devices: searchable list ---------- */
@@ -665,6 +764,48 @@ button.avatar:disabled:has(.progress-ring) {
 
 .activity-text .hint.ok {
   color: var(--ok, var(--muted));
+}
+
+/* Empty Activity: a composed body, not a stub — the short sheet must not
+   read as a broken card floating over the stage. */
+.activity-empty {
+  min-height: 132px;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.activity-empty p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Browser surfaces the app did not draw: selection and scrollbars take the
+   palette instead of platform defaults. Ink text stays ≥4.5:1 on the
+   marigold-tinted selection. */
+::selection {
+  background: color-mix(in oklab, var(--accent) 38%, var(--bg));
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  /* WHY: --line was ~1.2:1 on paper — below SC 1.4.11's 3:1 for the thumb;
+     muted tokens are the AA-checked pair on both grounds. */
+  background: var(--muted);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { formatBytes, type Device, type Selection } from "../api";
 import { fileRows, plural } from "../files";
-import { group, kindOf, labels } from "../devices";
-import { DeviceIcon } from "./DeviceOrbit";
+import { group, labels } from "../devices";
+import { initials } from "./DeviceOrbit";
 
 interface Props {
   selection: Selection;
@@ -45,7 +45,7 @@ export default function SharePicker({ selection, devices, recent, onPick, onClos
             <li key={d.id}>
               <button type="button" onClick={() => onPick(d)}>
                 <span className="avatar small" aria-hidden>
-                  <DeviceIcon kind={kindOf(d)} />
+                  <span className="initials">{initials(names[d.id])}</span>
                 </span>
                 <span className="file-name">{names[d.id]}</span>
                 {waiting.includes(d) && <span className="hint">Open Yon on it</span>}

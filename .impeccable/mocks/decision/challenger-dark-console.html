@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Yon — Choose a device</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1440px; height: 900px; overflow: hidden; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #1a1d21; color: #e8eaed; display: flex; flex-direction: column; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  header { height: 56px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #262a2f; border-bottom: 1px solid #3a3f46; }
+  .wordmark { font-size: 20px; font-weight: 800; letter-spacing: 0.02em; }
+  nav { display: flex; gap: 28px; }
+  nav a { color: #868c94; text-decoration: none; font-size: 14px; font-weight: 500; }
+  nav a:hover { color: #e8eaed; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 420px; }
+  .panel { background: #262a2f; display: flex; flex-direction: column; min-height: 0; }
+  .panel + .panel { border-left: 1px solid #3a3f46; }
+  .panel-head { flex: none; display: flex; align-items: baseline; gap: 16px; padding: 20px 28px 18px; border-bottom: 1px solid #3a3f46; }
+  .panel-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: #868c94; }
+  .panel-head h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  /* one step of elevation: the focused Devices panel only */
+  .focused { position: relative; }
+  .focused::after { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: #262a2f; border-bottom: 1px solid #3a3f46; box-shadow: 0 6px 18px rgba(0,0,0,0.28); z-index: 2; pointer-events: none; }
+  .rows { flex: 1; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 24px 1fr 150px 130px; align-items: center; gap: 16px; padding: 20px 28px; border-bottom: 1px solid #3a3f46; cursor: pointer; }
+  .row:hover { background: #2c3137; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #3a3f46; }
+  .dot.amber { background: #FEDD00; box-shadow: 0 0 0 3px rgba(254,221,0,0.12); }
+  .dev-name { font-size: 16px; font-weight: 600; }
+  .dev-os { font-size: 13px; color: #868c94; margin-top: 3px; }
+  .dev-code { font-size: 13px; color: #868c94; letter-spacing: 0.04em; }
+  .dev-status { font-size: 12px; color: #868c94; text-align: right; }
+  .row.live .dev-status { color: #e8eaed; }
+  .transfer-body { padding: 24px 28px; }
+  .transfer-file { font-size: 15px; font-weight: 600; }
+  .transfer-sub { font-size: 12px; color: #868c94; margin-top: 6px; }
+  .transfer-sub .mono { color: #e8eaed; }
+  .bar { margin-top: 18px; height: 4px; border-radius: 2px; background: #1a1d21; overflow: hidden; }
+  .bar-fill { height: 100%; width: 77%; background: #FEDD00; }
+  .bytes { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: #868c94; }
+  .bytes .mono { color: #e8eaed; }
+  .stats { margin-top: 28px; border-top: 1px solid #3a3f46; padding-top: 20px; display: grid; gap: 14px; }
+  .stat { display: flex; justify-content: space-between; font-size: 13px; }
+  .stat span:first-child { color: #868c94; }
+  .stat .mono { letter-spacing: 0.04em; }
+  footer { flex: none; height: 52px; background: #262a2f; border-top: 1px solid #3a3f46; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; }
+  .identity { font-size: 13px; color: #868c94; }
+  .identity .mono { color: #e8eaed; font-size: 12px; letter-spacing: 0.04em; }
+  .btn-outline { font: inherit; font-size: 13px; font-weight: 600; color: #e8eaed; background: transparent; border: 1px solid #4a5058; border-radius: 6px; padding: 8px 18px; cursor: pointer; }
+  .btn-outline:hover { border-color: #6b7280; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="wordmark">Yon</div>
+    <nav><a href="#">Activity</a><a href="#">Settings</a></nav>
+  </header>
+  <main>
+    <section class="panel focused" aria-label="Devices">
+      <div class="panel-head">
+        <h1>Choose a device, or drop files on it</h1>
+        <span class="panel-title">Devices</span>
+      </div>
+      <div class="rows">
+        <div class="row live">
+          <span class="dot amber"></span>
+          <div><div class="dev-name">14pm</div><div class="dev-os">Phone · Yon open</div></div>
+          <span class="dev-code mono">C9F76E7E</span>
+          <span class="dev-status">Ready</span>
+        </div>
+        <div class="row">
+          <span class="dot"></span>
+          <div><div class="dev-name">Meo-PC</div><div class="dev-os">Windows</div></div>
+          <span class="dev-code mono">A1B2C3D4</span>
+          <span class="dev-status">Receiving</span>
+        </div>
+        <div class="row">
+          <span class="dot"></span>
+          <div><div class="dev-name">Studio Mini</div><div class="dev-os">Mac</div></div>
+          <span class="dev-code mono">543CDF8F</span>
+          <span class="dev-status">Idle</span>
+        </div>
+      </div>
+    </section>
+    <aside class="panel" aria-label="Transfer">
+      <div class="panel-head"><span class="panel-title">Transfer</span></div>
+      <div class="transfer-body">
+        <div class="transfer-file">Photos.zip</div>
+        <div class="transfer-sub">2.4 GB of 3.1 GB → Meo-PC</div>
+        <div class="bar"><div class="bar-fill"></div></div>
+        <div class="bytes">
+          <span><span class="mono">2,441,385,984</span> / 3,328,445,640 B</span>
+          <span class="mono">77%</span>
+        </div>
+        <div class="stats">
+          <div class="stat"><span>To</span><span class="mono">A1B2C3D4</span></div>
+          <div class="stat"><span>Rate</span><span class="mono">28.4 MB/s</span></div>
+          <div class="stat"><span>Remaining</span><span class="mono">00:24</span></div>
+          <div class="stat"><span>Channel</span><span class="mono">mTLS · Wi-Fi</span></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <footer>
+    <div class="identity">You appear as Meo MacBook Pro · <span class="mono">543CDF8F</span></div>
+    <button class="btn-outline">Pair a phone</button>
+  </footer>
+</body>
+</html>

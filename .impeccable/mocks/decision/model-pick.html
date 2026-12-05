@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Yon — Choose a device</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    width: 1440px; height: 900px; overflow: hidden;
+    background: #101214;
+    color: #e8e4d8;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex; flex-direction: column;
+  }
+
+  /* ---- top bar ---- */
+  .topbar {
+    height: 76px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 48px;
+  }
+  .wordmark {
+    font-size: 24px; font-weight: 700; letter-spacing: 0.06em;
+    color: #e8e4d8;
+  }
+  .topnav { display: flex; gap: 32px; }
+  .topnav a {
+    color: #8b8f94; text-decoration: none; font-size: 14px; font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+  .topnav a:hover { color: #e8e4d8; }
+
+  /* ---- main / lightbox ---- */
+  main {
+    flex: 1 1 auto; padding: 40px 96px 0;
+    display: flex; flex-direction: column;
+  }
+  h1 {
+    font-size: 32px; font-weight: 600; letter-spacing: -0.015em;
+    margin: 0 0 44px; color: #f2efe6;
+  }
+  .lightbox {
+    background: #1c2226;
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.035) 34%, rgba(255,255,255,0) 78%);
+    border-radius: 14px;
+    padding: 56px 64px 44px;
+    display: flex; align-items: flex-start; gap: 48px;
+    position: relative;
+  }
+
+  /* ---- slide frames ---- */
+  .slides { display: flex; gap: 56px; }
+  .slide {
+    width: 150px; height: 110px;
+    border: 2px solid #e8e4d8; border-radius: 8px;
+    background: #14181b;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    gap: 8px; padding: 12px;
+    position: relative;
+    box-shadow: 0 0 0 1px rgba(16,18,20,0.9), 0 0 26px rgba(232,228,216,0.05);
+  }
+  .slide::after {
+    content: ""; position: absolute; inset: 0; border-radius: 6px; pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(232,228,216,0.06), transparent 60%);
+  }
+  .slide h2 {
+    margin: 0; font-size: 15px; font-weight: 600;
+    font-variant: small-caps; letter-spacing: 0.09em;
+    color: #e8e4d8;
+  }
+  .slide .status { font-size: 11.5px; color: #8b8f94; letter-spacing: 0.02em; }
+  .slide.live { background: #1b2227; box-shadow: 0 0 0 1px rgba(16,18,20,0.9), 0 0 34px rgba(232,228,216,0.16); }
+  .slide.live h2 { color: #f6f3ea; }
+  .slide.live .status { color: #c9c5b8; }
+
+  /* ---- loupe on Meo-PC ---- */
+  .loupe {
+    position: absolute; right: -52px; top: -46px;
+    width: 84px; height: 84px; border-radius: 50%;
+    border: 3px solid #FEDD00;
+    box-shadow: 0 0 18px rgba(254,221,0,0.28), inset 0 0 14px rgba(254,221,0,0.08);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 2;
+  }
+  .loupe .code {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.12em;
+    color: #e8e4d8;
+  }
+  .fp { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.12em; color: #6f7479; }
+
+  /* ---- transfer strip under Meo-PC ---- */
+  .filmstrip { width: 150px; margin-top: 22px; }
+  .filmstrip .label { font-size: 11.5px; color: #8b8f94; margin-bottom: 8px; line-height: 1.45; }
+  .filmstrip .label b { color: #e8e4d8; font-weight: 600; }
+  .bar {
+    height: 3px; background: #2a3237; border-radius: 2px; overflow: hidden;
+  }
+  .bar .fill { width: 77%; height: 100%; background: #FEDD00; border-radius: 2px; }
+
+  /* ---- footer + CTA ---- */
+  .benchfoot {
+    flex: 0 0 auto; padding: 34px 96px 44px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .you { font-size: 14px; color: #8b8f94; }
+  .you b { color: #e8e4d8; font-weight: 600; }
+  .pair {
+    border: 0; border-radius: 999px;
+    background: #FEDD00; color: #101214;
+    font-family: inherit; font-size: 14.5px; font-weight: 600;
+    padding: 13px 26px; letter-spacing: 0.01em;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.35);
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wordmark">Yon</div>
+    <nav class="topnav">
+      <a href="#">Activity</a>
+      <a href="#">Settings</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Choose a device, or drop files on it</h1>
+
+    <section class="lightbox" aria-label="Devices">
+      <div class="slides">
+        <div class="slide live">
+          <h2>14pm</h2>
+          <div class="status">Phone · Yon open</div>
+        </div>
+
+        <div class="slide">
+          <div class="loupe"><span class="code">C9F76E7E</span></div>
+          <h2>Meo-PC</h2>
+          <div class="fp">C9F76E7E</div>
+          <div class="status">Windows</div>
+        </div>
+
+        <div class="slide">
+          <h2>Studio Mini</h2>
+          <div class="status">Mac</div>
+        </div>
+      </div>
+
+      <div class="filmstrip">
+        <div class="label"><b>Photos.zip</b> — 2.4 GB of 3.1 GB</div>
+        <div class="bar"><div class="fill"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="benchfoot">
+    <div class="you">You appear as <b>Meo MacBook Pro</b></div>
+    <button class="pair">Pair a phone</button>
+  </footer>
+</body>
+</html>

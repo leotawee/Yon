@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Device } from "../api";
-import { group, isReady, kindOf, labels, matches, osName, type Kind } from "../devices";
+import { group, isReady, labels, matches, osName } from "../devices";
 import DeviceMenu, { type MenuItem } from "./DeviceMenu";
 import Ring from "./Ring";
 
@@ -35,32 +35,6 @@ export function initials(name: string): string {
   const words = name.replace(/[-_.]/g, " ").split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
   return letters.toUpperCase();
-}
-
-/** Outline icon for the kind of device (laptop, desktop, phone). */
-export function DeviceIcon({ kind }: { kind: Kind }) {
-  return (
-    <svg className="device-icon" viewBox="0 0 24 24" aria-hidden>
-      {kind === "laptop" && (
-        <>
-          <rect x="4" y="5" width="16" height="11" rx="1.5" />
-          <path d="M2 19h20" />
-        </>
-      )}
-      {kind === "desktop" && (
-        <>
-          <rect x="3" y="4" width="18" height="12" rx="1.5" />
-          <path d="M9 20h6M12 16v4" />
-        </>
-      )}
-      {kind === "phone" && (
-        <>
-          <rect x="7" y="3" width="10" height="18" rx="2" />
-          <path d="M11 18h2" />
-        </>
-      )}
-    </svg>
-  );
 }
 
 /** Second line under a device name: what it is and what's happening. */
@@ -128,7 +102,11 @@ export default function DeviceOrbit({
                 aria-label={`Send files to ${names[d.id]}`}
               >
                 {a?.busy && <Ring progress={a.progress} />}
-                <DeviceIcon kind={kindOf(d)} />
+                {/* WHY: initials, not kind icons — the status line already says
+                    Windows/Mac/Phone, and a name's letters belong to THIS device. */}
+                <span className="initials" aria-hidden>
+                  {initials(names[d.id])}
+                </span>
               </button>
               <span className="device-name">
                 {names[d.id]}
@@ -171,7 +149,9 @@ export default function DeviceOrbit({
         >
           <span className="avatar small" aria-hidden>
             {a?.busy && <Ring progress={a.progress} />}
-            <DeviceIcon kind={kindOf(d)} />
+            <span className="initials" aria-hidden>
+              {initials(names[d.id])}
+            </span>
           </span>
           <span className="row-text">
             <span className="device-name">{names[d.id]}</span>

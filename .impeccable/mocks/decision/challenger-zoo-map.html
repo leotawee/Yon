@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yon — zoo map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { background:#F5F1E4; }
+  body {
+    width:1440px; height:900px; overflow:hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-weight:500; color:#2C2E2A;
+  }
+  a, button { font:inherit; color:inherit; text-decoration:none; cursor:pointer; }
+
+  /* top bar */
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:36px 56px 0;
+  }
+  .wordmark { font-size:28px; letter-spacing:-0.02em; }
+  nav { display:flex; gap:10px; }
+  nav a {
+    font-size:15px; padding:9px 20px; border-radius:999px;
+    border:2px solid transparent;
+  }
+  nav a:last-child { border-color:#2C2E2A; }
+
+  /* heading */
+  h1 {
+    padding:34px 56px 0;
+    font-size:52px; line-height:1.04; letter-spacing:-0.025em; font-weight:500;
+    max-width:820px;
+  }
+
+  /* the field of lobes */
+  main { position:relative; width:1440px; height:900px; }
+  .field {
+    position:absolute; top:200px; left:0; right:0; bottom:0;
+  }
+  .lobe {
+    position:absolute;
+    display:flex; align-items:center; gap:22px;
+    padding:36px 44px;
+  }
+  .lobe .avatar {
+    flex:none; width:76px; height:76px; border-radius:50%;
+    border:2.5px solid #2C2E2A;
+    display:flex; align-items:center; justify-content:center;
+    font-size:26px;
+  }
+  .lobe .meta { display:flex; flex-direction:column; gap:4px; }
+  .lobe .name { font-size:27px; letter-spacing:-0.01em; }
+  .lobe .kind { font-size:15px; opacity:.72; }
+
+  /* lobes — organic blobs on the cream coastline, gentle diagonal */
+  .lobe.phone {
+    top:30px; left:96px;
+    background:#8ED462;
+    border-radius:48% 52% 55% 45% / 52% 46% 54% 48%;
+    width:460px; height:250px;
+  }
+  .lobe.pc {
+    top:290px; left:430px;
+    background:#FEDD00;
+    border-radius:52% 48% 45% 55% / 46% 55% 45% 54%;
+    width:560px; height:310px;
+  }
+  .lobe.mac {
+    top:560px; left:860px;
+    background:#FF705D;
+    border-radius:45% 55% 52% 48% / 55% 45% 52% 48%;
+    width:500px; height:260px;
+  }
+  .lobe.mac .avatar { border-color:#F5F1E4; color:#F5F1E4; }
+  .lobe.mac .meta { color:#F5F1E4; }
+
+  /* transfer state riding the Meo-PC lobe */
+  .transfer {
+    position:absolute; left:70px; bottom:44px;
+    display:flex; align-items:center;
+  }
+  .transfer .chip {
+    background:#2C2E2A; color:#FEDD00;
+    font-size:15px; padding:10px 18px; border-radius:999px;
+    padding-right:26px;
+  }
+  .transfer .rider {
+    width:22px; height:22px; border-radius:50%;
+    background:#FEDD00; border:2.5px solid #2C2E2A;
+    margin-left:-14px;
+  }
+
+  /* footer + CTA */
+  footer {
+    position:absolute; left:56px; bottom:40px;
+    font-size:16px; opacity:.85;
+  }
+  .pair {
+    position:absolute; right:56px; bottom:36px;
+    background:#FEDD00; border:2px solid #2C2E2A;
+    border-radius:999px; padding:16px 34px; font-size:18px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="wordmark">Yon</div>
+    <nav>
+      <a href="#">Activity</a>
+      <a href="#">Settings</a>
+    </nav>
+  </header>
+
+  <h1>Choose a device, or drop files on it</h1>
+
+  <div class="field">
+    <section class="lobe phone">
+      <div class="avatar">14</div>
+      <div class="meta">
+        <span class="name">14pm</span>
+        <span class="kind">Phone · Yon open</span>
+      </div>
+    </section>
+
+    <section class="lobe pc">
+      <div class="avatar">M</div>
+      <div class="meta">
+        <span class="name">Meo-PC</span>
+        <span class="kind">Windows</span>
+      </div>
+      <div class="transfer">
+        <span class="chip">Photos.zip&ensp;2.4 / 3.1 GB</span>
+        <span class="rider"></span>
+      </div>
+    </section>
+
+    <section class="lobe mac">
+      <div class="avatar">S</div>
+      <div class="meta">
+        <span class="name">Studio Mini</span>
+        <span class="kind">Mac</span>
+      </div>
+    </section>
+  </div>
+
+  <footer>You appear as Meo MacBook Pro</footer>
+  <button class="pair">Pair a phone</button>
+</main>
+</body>
+</html>

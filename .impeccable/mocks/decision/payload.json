@@ -1,0 +1,84 @@
+{
+  "title": "Yon 0.2.9 — choose the visual world",
+  "question": "The roll assigned the Ring-Toss Fair Booth. Keep it, take an alternate, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "Ring-Toss Fair Booth",
+      "kicker": "THE ROLL",
+      "lineage": "งานวัด night-market bottle ring-toss stalls",
+      "thesis": "Tossing files to your own devices is the temple-fair ring toss: one warm booth, a handful of bottles you know by name, and a ring that lands when the throw is true.",
+      "palette": ["#15171e", "#2a2318", "#FEDD00", "#f2ede2", "#ffb35c"],
+      "materials": ["night bulbs", "painted booth timber", "straw-wrap"],
+      "viewport": "Night booth, 1440x900: three device circles in a row under warm bulb glow; painted-fair display type for the wordmark and heading only; one device wears the settled marigold ring mid-transfer; controls stay standard.",
+      "risk": "Fair warmth can tip into carnival costume on a utility screen; the ring is the only theatrics and everything else stays quiet ink.",
+      "raised": [
+        {
+          "from": "challenger-reference-rail",
+          "raise": "States are printed marks, never colour alone: a device reads hairline-detent at rest, filled when pressed, struck-through when disabled or offline, bracketed when focused."
+        }
+      ],
+      "html": ".impeccable/mocks/decision/assigned.html"
+    },
+    {
+      "id": "model-pick",
+      "label": "Contact-Sheet Bench",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "photographer’s backlit film bench",
+      "thesis": "Sending files is laying slides on a lightbox: a dark bench, frames you scan at a glance, and a loupe ring to verify the device code before you hand anything over.",
+      "palette": ["#101214", "#1c2226", "#e8e4d8", "#FEDD00"],
+      "materials": ["backlit glass", "slide sleeves"],
+      "viewport": "Dark bench, 1440x900: devices as backlit frames in a strip; the loupe ring around the device code; files as contact-sheet cells.",
+      "risk": "The safe dark-bench direction most redesigns in this category land on; familiar craft, low surprise.",
+      "html": ".impeccable/mocks/decision/model-pick.html"
+    },
+    {
+      "id": "challenger-dark-console",
+      "label": "Graphite Console",
+      "verdict": "competitive",
+      "lineage": "dark-first working consoles",
+      "thesis": "A graphite working surface where hairline seams divide panels, device codes set in monospaced figures, and the one destructive action sits deliberately alone.",
+      "palette": ["#1a1d21", "#262a2f", "#e8eaed", "#FEDD00"],
+      "materials": ["hairline seams", "one-step elevation"],
+      "viewport": "Panels tile the surface with hairline seams; the device list is a table with mono codes; Forget sits isolated at the panel’s far end.",
+      "case": "Fuses cleanly with the incumbent dark mode: same grammar, better seams; holds clarity but adds little identity a thousand dark apps don’t already have.",
+      "risk": "Reads as every developer tool you have open right now.",
+      "html": ".impeccable/mocks/decision/challenger-dark-console.html"
+    },
+    {
+      "id": "challenger-zoo-map",
+      "label": "Guide-Map Lobes",
+      "verdict": "competitive",
+      "lineage": "zoo and gardens guide maps",
+      "thesis": "Each device is a swelling lobe of flat colour on a cream ground, separated by coastline gaps; controls are capsules with a riding chip; everything moves with a small overshoot.",
+      "palette": ["#F5F1E4", "#8ED462", "#2C2E2A", "#FEDD00"],
+      "materials": ["flat unmodulated colour", "capsule chips"],
+      "viewport": "Cream ground; three flat lobes (green, coral, marigold) carry the devices; capsule buttons with riding status chips.",
+      "case": "Fuses warmly: flat-colour lobes echo the toss’s playfulness and Thai guide-map familiarity; clarity holds if lobes stay buttons, not layout.",
+      "risk": "Overshoot motion everywhere would tire a working screen; the lobe must never become the layout.",
+      "html": ".impeccable/mocks/decision/challenger-zoo-map.html"
+    },
+    {
+      "id": "challenger-reference-rail",
+      "label": "Reference Centre-Rail",
+      "verdict": "declined",
+      "lineage": "wide-margin reference editions",
+      "palette": ["#F3EDDF", "#1b1b18", "#c8401f"],
+      "materials": ["ruled hairlines", "printed detents"],
+      "case": "Fuses poorly: wide-margin editions are not this audience’s daily world, and a two-column rail fights a three-device stage; loses identification.",
+      "kept": "States as printed marks: hairline at rest, filled pressed, struck disabled, bracketed focused — drawn at one device pixel."
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "What this category ships, executed impeccably: calm light stage, device circles, one accent.",
+    "palette": ["#f5f6f8", "#1e222b", "#FEDD00", "#ffffff"],
+    "materials": ["clean grid", "quiet glass"],
+    "viewport": "The incumbent arrangement at full craft — heading, three device circles, marigold ring, standard sheets.",
+    "risk": "Indistinguishable from the competition by design.",
+    "html": ".impeccable/mocks/decision/canon.html"
+  },
+  "steer": true
+}

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yon — Choose a device</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chonburi&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1440px; height: 900px; overflow: hidden; margin: 0;
+    background: #15171e;
+    color: #f2ede2;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    position: relative;
+    display: flex; flex-direction: column;
+  }
+  /* warm bulb glow from above */
+  body::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(820px 460px at 50% -120px, rgba(255,179,92,0.18), rgba(255,179,92,0.05) 55%, transparent 75%);
+  }
+  .bar {
+    position: relative; z-index: 1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 28px 56px 0;
+  }
+  .wordmark {
+    font-family: 'Chonburi', serif; font-weight: 400;
+    font-size: 30px; letter-spacing: 0.02em; color: #f2ede2;
+  }
+  .bar nav { display: flex; gap: 26px; }
+  .bar nav a {
+    color: #9a917f; text-decoration: none; font-size: 14px; font-weight: 500;
+  }
+  .bar nav a:hover { color: #f2ede2; }
+  main {
+    position: relative; z-index: 1;
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 44px;
+    padding: 0 80px;
+  }
+  h1 {
+    font-family: 'Chonburi', serif; font-weight: 400;
+    font-size: 40px; line-height: 1.25; color: #f2ede2;
+    text-align: center; max-width: 760px;
+  }
+  .booth { display: flex; gap: 88px; align-items: flex-start; }
+  .device { display: flex; flex-direction: column; align-items: center; width: 190px; }
+  .ring {
+    width: 110px; height: 110px; border-radius: 50%;
+    position: relative; display: flex; align-items: center; justify-content: center;
+  }
+  .ring .disc {
+    width: 88px; height: 88px; border-radius: 50%;
+    background: #2a2318;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px;
+  }
+  .ring.quiet {
+    border: 2px solid rgba(201,162,95,0.35);
+    background: rgba(42,35,24,0.55);
+  }
+  .ring.quiet .disc { background: transparent; box-shadow: inset 0 0 0 2px rgba(201,162,95,0.12); }
+  /* the settled marigold ring: outer ring with a small gap, resting on the neck */
+  .ring.settled {
+    border: 6px solid #FEDD00;
+    background: transparent;
+    box-shadow: 0 0 26px rgba(254,221,0,0.22);
+  }
+  .ring.settled .disc {
+    background: #2a2318;
+    margin: 4px; /* the small gap between ring and neck */
+  }
+  .device .name { margin-top: 14px; font-size: 15px; font-weight: 600; color: #f2ede2; }
+  .device .status { margin-top: 3px; font-size: 12px; color: #9a917f; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #ffb35c; display: inline-block; }
+  .progress { margin-top: 12px; width: 130px; }
+  .progress .track {
+    height: 4px; border-radius: 2px; background: rgba(201,162,95,0.25);
+    overflow: hidden;
+  }
+  .progress .fill {
+    width: 77%; height: 100%; border-radius: 2px; background: #FEDD00;
+  }
+  .progress .meta { margin-top: 6px; font-size: 11px; color: #9a917f; text-align: center; }
+  footer {
+    position: relative; z-index: 1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 56px 30px;
+  }
+  footer .who { font-size: 12px; color: #9a917f; }
+  .pill {
+    border: 0; cursor: pointer; border-radius: 999px;
+    background: #FEDD00; color: #15171e;
+    font-family: inherit; font-size: 14px; font-weight: 600;
+    padding: 10px 22px;
+    box-shadow: 0 0 0 1px rgba(21,23,30,0.4), 0 0 20px rgba(254,221,0,0.15);
+  }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <div class="wordmark">Yon</div>
+    <nav>
+      <a href="#">Activity</a>
+      <a href="#">Settings</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Choose a device, or drop files on it</h1>
+
+    <div class="booth">
+      <div class="device">
+        <div class="ring quiet">
+          <div class="disc">📱</div>
+        </div>
+        <div class="name">14pm</div>
+        <div class="status"><span class="dot"></span>Phone · Yon open</div>
+      </div>
+
+      <div class="device">
+        <div class="ring settled">
+          <div class="disc">🖥️</div>
+        </div>
+        <div class="name">Meo-PC</div>
+        <div class="status">Windows</div>
+        <div class="progress">
+          <div class="track"><div class="fill"></div></div>
+          <div class="meta">Photos.zip — 2.4 GB of 3.1 GB</div>
+        </div>
+      </div>
+
+      <div class="device">
+        <div class="ring quiet">
+          <div class="disc">💻</div>
+        </div>
+        <div class="name">Studio Mini</div>
+        <div class="status">Mac</div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="who">You appear as Meo MacBook Pro</div>
+    <button class="pill">Pair a phone</button>
+  </footer>
+</body>
+</html>

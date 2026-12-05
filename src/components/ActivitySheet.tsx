@@ -32,30 +32,35 @@ export default function ActivitySheet({ entries, onReveal, onClear, onClose }: P
     >
       <h2 id="activity-title">Activity</h2>
       {entries.length === 0 ? (
-        <p className="hint">Files you send and receive show up here.</p>
+        <div className="activity-empty">
+          <p>Files you send and receive show up here.</p>
+          <p className="hint">Kept on this computer until you clear it. File names aren't saved.</p>
+        </div>
       ) : (
-        <ul className="activity">
-          {entries.map((e) => (
-            <li key={`${e.dir}${e.id}`}>
-              <svg className={`activity-dir ${e.dir}`} viewBox="0 0 24 24" aria-hidden>
-                {e.dir === "in" ? <path d="M17 7 7 17M7 9v8h8" /> : <path d="M7 17 17 7M9 7h8v8" />}
-              </svg>
-              <span className="activity-text">
-                <span className="file-name">{e.who}</span>
-                <span className={`hint ${e.tone ?? ""}`}>
-                  {e.text} · {ago(e.at, now)}
+        <>
+          <ul className="activity">
+            {entries.map((e) => (
+              <li key={`${e.dir}${e.id}`}>
+                <svg className={`activity-dir ${e.dir}`} viewBox="0 0 24 24" aria-hidden>
+                  {e.dir === "in" ? <path d="M17 7 7 17M7 9v8h8" /> : <path d="M7 17 17 7M9 7h8v8" />}
+                </svg>
+                <span className="activity-text">
+                  <span className="file-name">{e.who}</span>
+                  <span className={`hint ${e.tone ?? ""}`}>
+                    {e.text} · {ago(e.at, now)}
+                  </span>
                 </span>
-              </span>
-              {e.canReveal && (
-                <button type="button" className="link" onClick={() => onReveal(e.id)}>
-                  Show in {fileManagerName}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+                {e.canReveal && (
+                  <button type="button" className="link" onClick={() => onReveal(e.id)}>
+                    Show in {fileManagerName}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Kept on this computer until you clear it. File names aren't saved.</p>
+        </>
       )}
-      <p className="hint">Kept on this computer until you clear it. File names aren't saved.</p>
       <div className="actions">
         {entries.length > 0 && (
           <button type="button" className="quiet" onClick={onClear}>

@@ -37,6 +37,8 @@ A neighboring product could not truthfully claim this combination: zero-account,
 
 ## Brand Commitments
 
+- **Canon craft bar (2026-12-06):** Yon plays the category standard straight — no decorative world, the "Open Palm" system executed impeccably. Quality bar: as obvious as **AirDrop**, as familiar as **LINE**, as complete as **LocalSend**.
+
 - The toss metaphor (โยน) is binding: product naming, copy, and motion may lean on tossing, never replace it.
 - Primary brand color is **#FEDD00** (user-declared binding) — the marigold, new generation. It ships as the `--accent` token on both app surfaces (desktop and Yon Link) and in all app/phone icons (reconciled 2026-11-28; the marketing site pages keep the old accent until a site pass). Its lightness requires ink edges on accent indicators (DESIGN.md, The Ink-Edge Rule).
 - The product reads in English (UI) and Thai (docs, README); bilingual presence is a fact of the project, though bilingual UI copy is not committed.
