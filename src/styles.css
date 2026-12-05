@@ -15,9 +15,6 @@
   --bad: #c13a3a; /* same; matches the phone page's tokens */
   --bad-ink: #fff;
   --avatar: #e9ecf1;
-  --radius-sheet: 18px;
-  --radius-control: 10px;
-  --radius-drop-zone: 28px;
   color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
   font-size: 15px;
@@ -78,16 +75,12 @@ button:disabled {
 .orbit button.avatar:focus-visible,
 .device-search:focus-visible {
   box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    var(--glass-shadow),
     0 0 0 2px var(--bg),
     0 0 0 4px var(--ink);
 }
 
 .pair-fab:focus-visible {
   box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    0 12px 32px -10px color-mix(in oklab, var(--accent) 70%, transparent),
     0 0 0 2px var(--bg),
     0 0 0 4px var(--ink);
 }
@@ -146,7 +139,7 @@ footer strong {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
 }
@@ -257,7 +250,7 @@ h1 {
   position: relative;
   width: 96px;
   height: 96px;
-  border-radius: 50%;
+  border-radius: 0;
   border: 0;
   padding: 0;
   display: grid;
@@ -274,7 +267,7 @@ button.avatar:disabled {
   opacity: 0.45;
 }
 
-button.avatar:disabled:has(.progress-ring) {
+button.avatar:disabled:has(.busy-bar) {
   opacity: 1; /* busy, not unavailable */
 }
 
@@ -308,7 +301,7 @@ button.avatar:disabled:has(.progress-ring) {
   margin: 2px 0 0;
   padding: 10px 16px;
   border: 1.5px dashed var(--line);
-  border-radius: var(--radius-control);
+  border-radius: 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -360,8 +353,7 @@ button.avatar:disabled:has(.progress-ring) {
     0 0 0 3px var(--accent),
     /* WHY: #FEDD00 is ~1.25:1 on --bg; the ink outer ring carries the
        indicator contrast, the accent ring keeps the brand. */
-    0 0 0 5px var(--ink),
-    0 12px 30px -12px color-mix(in oklab, var(--accent) 60%, transparent);
+    0 0 0 5px var(--ink);
   transform: translateY(-3px) scale(1.06);
 }
 
@@ -402,7 +394,7 @@ button.avatar:disabled:has(.progress-ring) {
   align-items: center;
   padding: 20px 16px;
   border: 2px dashed transparent;
-  border-radius: var(--radius-drop-zone, 28px);
+  border-radius: 0;
   transition:
     background-color 200ms var(--ease-snappy, ease-out),
     border-color 200ms var(--ease-snappy, ease-out),
@@ -433,7 +425,7 @@ button.avatar:disabled:has(.progress-ring) {
   gap: 8px;
   padding: 6px 16px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
@@ -500,7 +492,7 @@ button.avatar:disabled:has(.progress-ring) {
   margin: 0;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--surface);
   overflow: hidden;
 }
@@ -536,7 +528,7 @@ button.avatar:disabled:has(.progress-ring) {
   cursor: default;
 }
 
-.row-main:disabled:not(:has(.progress-ring)) .row-text {
+.row-main:disabled:not(:has(.busy-bar)) .row-text {
   opacity: 0.6;
 }
 
@@ -566,7 +558,7 @@ button.avatar:disabled:has(.progress-ring) {
 .dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--ok);
   flex: none;
 }
@@ -588,49 +580,48 @@ button.avatar:disabled:has(.progress-ring) {
   color: var(--muted);
 }
 
-/* ---------- progress ring ---------- */
+/* ---------- progress bar ---------- */
 
-/* WHY: not ".ring" — that is also a Tailwind utility (a 1px box-shadow),
-   which drew a square around the circle. */
-
-.progress-ring {
+/* Flat strip along the avatar's bottom edge. `busy` = indeterminate
+   (connecting / waiting): the fill sweeps; reduced motion keeps it still. */
+.busy-bar {
   position: absolute;
-  inset: -7px;
-  width: calc(100% + 14px);
-  height: calc(100% + 14px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
   pointer-events: none;
+  background: color-mix(in oklab, var(--ink) 15%, transparent);
 }
 
-.progress-ring circle {
-  fill: none;
-  stroke-width: 4;
+.busy-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  /* WHY: ink under-edge — the accent strip alone is ~1.3:1 on a light
+     avatar; the hairline carries the contrast (same trick as ring-halo). */
+  box-shadow: 0 1px 0 var(--ink);
+  transition: width 120ms linear;
 }
 
-.ring-track {
-  stroke: var(--line);
+.busy-bar.busy .busy-bar-fill {
+  width: 100%;
+  opacity: 0.45;
+  animation: sweep 1.1s linear infinite;
 }
 
-.ring-bar {
-  stroke: var(--accent);
-  stroke-linecap: round;
-  transition: stroke-dashoffset 120ms linear;
-}
-
-/* Ink under-stroke: wider than the bar so a dark edge shows around the
-   accent arc on light avatars. */
-.ring-halo {
-  stroke: var(--ink);
-  stroke-width: 6;
-}
-
-.progress-ring.spinning .ring-spin {
-  transform-origin: 50px 50px;
-  animation: spin 1.1s linear infinite;
-}
-
-@keyframes spin {
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
   to {
-    transform: rotate(360deg);
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-bar.busy .busy-bar-fill {
+    animation: none;
+    transform: none;
   }
 }
 
@@ -658,7 +649,7 @@ button.avatar:disabled:has(.progress-ring) {
   align-items: center;
   gap: 10px;
   padding: 6px 6px 6px 8px;
-  border-radius: 12px;
+  border-radius: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   animation: toast-in 180ms ease-out;
@@ -680,10 +671,8 @@ button.avatar:disabled:has(.progress-ring) {
   font-size: 11px;
 }
 
-.tray .progress-ring {
-  inset: -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
+.tray .busy-bar {
+  height: 2px;
 }
 
 .tray-text {
@@ -713,7 +702,7 @@ button.avatar:disabled:has(.progress-ring) {
   right: 7px;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
   /* WHY: 8px accent dot on glass is ~1.3:1; the ink ring marks it. */
   box-shadow: 0 0 0 2px var(--ink);
@@ -797,7 +786,7 @@ button.avatar:disabled:has(.progress-ring) {
   /* WHY: --line was ~1.2:1 on paper — below SC 1.4.11's 3:1 for the thumb;
      muted tokens are the AA-checked pair on both grounds. */
   background: var(--muted);
-  border-radius: 999px;
+  border-radius: 0;
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -818,7 +807,7 @@ button.avatar:disabled:has(.progress-ring) {
 
 .primary,
 .quiet {
-  border-radius: var(--radius-control);
+  border-radius: 0;
   padding: 8px 16px;
   font-weight: 600;
 }
@@ -836,7 +825,7 @@ button.avatar:disabled:has(.progress-ring) {
 /* Destructive confirm (Stop sending): same shape as .primary, red. */
 .danger {
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 0;
   padding: 8px 16px;
   font-weight: 600;
   background: var(--bad);
@@ -876,7 +865,7 @@ button.avatar:disabled:has(.progress-ring) {
   width: min(460px, 92vw);
   padding: 24px;
   border: 0;
-  border-radius: var(--radius-sheet);
+  border-radius: 0;
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.35);
@@ -989,7 +978,7 @@ body:has(dialog[open]) {
   font-size: 12px;
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 0;
   padding: 0 8px;
 }
 
@@ -1044,7 +1033,7 @@ input {
   font: inherit;
   color: inherit;
   padding: 8px 12px;
-  border-radius: var(--radius-control);
+  border-radius: 0;
   border: 1px solid var(--line);
   background: var(--bg);
 }
@@ -1120,7 +1109,7 @@ input {
   gap: 12px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
   text-align: left;
   font-weight: 600;
@@ -1161,15 +1150,23 @@ details .field {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-top: 16px;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
 }
 
+.sheet .group:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* WHY: the section title reads at title weight in ink — 13px muted was
+   indistinguishable from the hints below it, which is exactly the "มั่ว"
+   grouping Leo called out. */
 .sheet .group h3 {
-  margin: 0;
-  font-size: 13px;
+  margin: 0 0 2px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--ink);
 }
 
 .sheet details.group > summary {
@@ -1219,11 +1216,9 @@ details .field {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progress-ring.spinning .ring-spin {
+  .busy-bar.busy .busy-bar-fill {
     animation: none;
-  }
-  .ring-bar {
-    transition: none;
+    transform: none;
   }
 }
 
@@ -1256,7 +1251,7 @@ details .field {
   display: block;
   width: min(260px, 70vw);
   align-self: center;
-  border-radius: 12px;
+  border-radius: 0;
 }
 
 .steps {
@@ -1291,7 +1286,7 @@ details .field {
   gap: 14px;
   margin: 0 auto 10px;
   padding: 8px 10px 8px 16px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   font-size: 14px;
@@ -1325,7 +1320,7 @@ details .field {
   place-items: center;
   width: 56px;
   height: 56px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--ok);
   color: var(--surface);
   font-size: 28px;
@@ -1339,41 +1334,28 @@ details .field {
    for less transparency, with a clear border when they ask for contrast. */
 
 :root {
-  --glass: rgb(255 255 255 / 0.56);
-  --glass-thick: rgb(255 255 255 / 0.74);
-  --glass-hover: rgb(255 255 255 / 0.45);
-  --glass-edge: rgb(255 255 255 / 0.8);
-  --glass-line: rgb(30 34 43 / 0.08);
-  --glass-blur: blur(22px) saturate(180%);
-  --glass-blur-thick: blur(26px) saturate(180%);
-  --glass-shadow: 0 1px 1px rgb(20 24 32 / 0.04), 0 14px 34px -14px rgb(20 24 32 / 0.22);
+  /* WHY: flat system per brief (2026-12-06) — no translucency, no blur, no
+     glow; the glass tokens survive as aliases so their consumers stay valid. */
+  --glass: var(--surface);
+  --glass-thick: var(--surface);
+  --glass-hover: var(--avatar);
+  --glass-edge: var(--line);
+  --glass-line: var(--line);
+  --glass-blur: none;
+  --glass-blur-thick: none;
+  --glass-shadow: none;
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --glass: rgb(40 44 54 / 0.48);
-    --glass-thick: rgb(34 38 46 / 0.72);
-    --glass-hover: rgb(255 255 255 / 0.06);
-    --glass-edge: rgb(255 255 255 / 0.14);
-    --glass-line: rgb(255 255 255 / 0.07);
-    --glass-shadow: 0 1px 1px rgb(0 0 0 / 0.2), 0 18px 40px -16px rgb(0 0 0 / 0.6);
+    --glass: var(--surface);
+    --glass-thick: var(--surface);
+    --glass-hover: var(--avatar);
+    --glass-edge: var(--line);
+    --glass-line: var(--line);
+    --glass-shadow: none;
   }
-}
-
-/* Something for the glass to bend: two soft glows on their own fixed
-   layer. WHY: `background-attachment: fixed` on body repaints the whole
-   page (and re-blurs every glass surface) on each scroll frame; a fixed
-   layer is painted once and just composited. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(42rem 30rem at 8% -10%, color-mix(in oklab, var(--accent) 24%, transparent), transparent 70%),
-    radial-gradient(38rem 32rem at 104% 110%, color-mix(in oklab, #5b8def 20%, transparent), transparent 70%);
 }
 
 /* Blur (the expensive part) only on the few large floating surfaces; small
@@ -1387,7 +1369,6 @@ body::before {
 
 .device-list ul,
 .device-search,
-.orbit button.avatar,
 .tray li,
 .update-bar {
   background: var(--glass);
@@ -1418,19 +1399,14 @@ header {
 }
 
 header.scrolled {
-  background: color-mix(in oklab, var(--bg) 62%, transparent);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--bg);
   box-shadow: 0 1px 0 var(--glass-line);
 }
 
-/* Sheets: the thickest material, dimming and softening what's behind. */
+/* Sheets: solid surface, hairline edge — flat system, no shadow. */
 .sheet {
-  background: var(--glass-thick);
-  -webkit-backdrop-filter: var(--glass-blur-thick);
-  backdrop-filter: var(--glass-blur-thick);
-  border: 1px solid var(--glass-line);
-  box-shadow: inset 0 1px 0 var(--glass-edge), 0 30px 70px -24px rgb(0 0 0 / 0.45);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
 /* Floating "Pair a phone": the one always-in-reach action. Same glass tokens
@@ -1446,14 +1422,9 @@ header.scrolled {
   gap: 8px;
   min-height: 48px;
   padding: 10px 20px 10px 16px;
-  border: 1px solid var(--glass-edge);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--accent) 85%, transparent);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow:
-    inset 0 1px 0 var(--glass-edge),
-    0 12px 32px -10px color-mix(in oklab, var(--accent) 70%, transparent);
+  border: 1px solid color-mix(in oklab, var(--ink) 18%, transparent);
+  border-radius: 0;
+  background: var(--accent);
   font-weight: 600;
   color: var(--accent-ink);
   transition:
@@ -1591,7 +1562,7 @@ header.scrolled {
   min-width: 200px;
   padding: 6px;
   border: 1px solid var(--glass-line);
-  border-radius: 12px;
+  border-radius: 0;
   color: var(--ink);
   background: var(--glass-thick);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1605,7 +1576,7 @@ header.scrolled {
   min-height: 36px;
   padding: 8px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background: transparent;
   text-align: left;
   font-size: 14px;
@@ -1752,13 +1723,13 @@ header.scrolled {
   gap: 4px;
   width: 100%;
   padding: 4px;
-  border-radius: var(--radius-control);
+  border-radius: 0;
   background: var(--avatar);
 }
 .pair-switch button {
   padding: 8px 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
   font: inherit;

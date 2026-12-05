@@ -242,6 +242,13 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
             </ul>
           )}
           {state.settings.link_error && <p className="hint bad">{state.settings.link_error}</p>}
+          <button type="button" className="quiet pair-button" onClick={() => setPairing({})}>
+            Pair a phone
+          </button>
+        </section>
+
+        <section className="group" aria-labelledby="g-remote">
+          <h3 id="g-remote">Reach from anywhere</h3>
           <label className="toggle">
             <input
               type="checkbox"
@@ -250,14 +257,34 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
               onChange={(e) => run(() => api.setRemote(e.target.checked, state.settings.relay_url))}
             />
             <span>
-              Reach from anywhere
+              Connect on any network
               <span className="hint">
                 {relay
-                  ? `Phones connect on any network, through ${hostOf(relay)}. Files stay encrypted.`
-                  : "Add a relay address under Advanced to turn this on."}
+                  ? `Phones connect through ${hostOf(relay)}. Files stay encrypted.`
+                  : "Needs a relay address below."}
               </span>
             </span>
           </label>
+          <label className="field">
+            <span>Relay address</span>
+            <input
+              placeholder={
+                state.settings.default_relay
+                  ? hostOf(state.settings.default_relay)
+                  : "wss://relay.example.com"
+              }
+              value={relayUrl}
+              spellCheck={false}
+              onChange={(e) => setRelayUrl(e.target.value)}
+              onBlur={saveRelay}
+            />
+          </label>
+          <p className={relayError ? "hint bad" : "hint"}>
+            {relayError ??
+              (state.settings.default_relay
+                ? "Leave empty to use the built-in relay."
+                : "Required to turn on Reach from anywhere.")}
+          </p>
           {relay && (
             <details className="more">
               <summary>What the relay can see</summary>
@@ -268,9 +295,6 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
             </details>
           )}
           {state.settings.remote && <RemoteLine status={state.settings.remote_status} />}
-          <button type="button" className="quiet pair-button" onClick={() => setPairing({})}>
-            Pair a phone
-          </button>
         </section>
 
         <section className="group" aria-labelledby="g-updates">
@@ -314,26 +338,6 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
           <p className="hint">
             Now listening on port {state.me.port}
             {state.me.port_fallback ? ` (${state.settings.port} was in use)` : ""}.
-          </p>
-          <label className="field">
-            <span>Relay address</span>
-            <input
-              placeholder={
-                state.settings.default_relay
-                  ? hostOf(state.settings.default_relay)
-                  : "wss://relay.example.com"
-              }
-              value={relayUrl}
-              spellCheck={false}
-              onChange={(e) => setRelayUrl(e.target.value)}
-              onBlur={saveRelay}
-            />
-          </label>
-          <p className={relayError ? "hint bad" : "hint"}>
-            {relayError ??
-              (state.settings.default_relay
-                ? "Leave empty to use the built-in relay."
-                : "Required to turn on Reach from anywhere.")}
           </p>
         </details>
 

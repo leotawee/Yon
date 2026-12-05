@@ -24,7 +24,7 @@ import { labels } from "./devices";
 import IncomingDialog from "./components/IncomingDialog";
 import PairPhoneSheet from "./components/PairPhoneSheet";
 import { LogoShapes } from "./components/Logo";
-import Ring from "./components/Ring";
+import Bar from "./components/Bar";
 import SettingsSheet from "./components/SettingsSheet";
 import SharePicker from "./components/SharePicker";
 import AskSheet from "./components/AskSheet";
@@ -475,7 +475,7 @@ export default function App() {
           {receiving.map((r) => (
             <li key={r.id}>
               <span className="avatar small" aria-hidden>
-                {!r.finished && <Ring progress={r.total ? r.done / r.total : null} />}
+                {!r.finished && <Bar progress={r.total ? r.done / r.total : null} />}
                 <span className="initials">{initials(r.from)}</span>
               </span>
               <span className="tray-text">

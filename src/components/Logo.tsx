@@ -3,7 +3,7 @@
 export function LogoShapes() {
   return (
     <>
-      <rect x="195" y="30" width="130" height="130" rx="30" fill="#FEDD00" />
+      <rect x="195" y="30" width="130" height="130" fill="#FEDD00" />
       <path
         d="M206 114 L222 110M210 128 L226 124"
         stroke="#1E222B"

@@ -1,6 +1,6 @@
 ---
 name: Yon
-description: Toss files to nearby devices — calm, precise, marigold-tinted glass over a quiet stage.
+description: Toss files to nearby devices — calm, precise, flat marigold accents on a quiet stage.
 colors:
   marigold: "#FEDD00"
   ink: "#1e222b"
@@ -48,13 +48,13 @@ typography:
     lineHeight: 1
     letterSpacing: "0.02em"
 rounded:
-  sheet: "18px"
-  drop-zone: "28px"
-  menu: "12px"
-  control: "10px"
-  phone-control: "14px"
-  pill: "999px"
-  circle: "50%"
+  sheet: "0"
+  drop-zone: "0"
+  menu: "0"
+  control: "0"
+  phone-control: "0"
+  pill: "0"
+  circle: "0"
 spacing:
   window-y: "18px"
   window-x: "24px"
@@ -84,13 +84,13 @@ components:
     rounded: "{rounded.circle}"
     size: "96px"
   pair-fab:
-    backgroundColor: "color-mix(in oklab, {colors.marigold} 85%, transparent)"
+    backgroundColor: "{colors.marigold}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.pill}"
+    rounded: "{rounded.control}"
     padding: "10px 20px 10px 16px"
     height: "48px"
   sheet:
-    backgroundColor: "rgb(255 255 255 / 0.74)"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     rounded: "{rounded.sheet}"
     padding: "{spacing.sheet-padding}"
@@ -102,33 +102,33 @@ components:
 
 **Creative North Star: "The Open Palm" (มือที่โยน)**
 
-Yon looks like an open palm held out: relaxed, always ready to give, asking nothing back. The stage declares its one idea and obeys it — devices are big friendly circles, progress is a marigold ring around the device you tossed to, and everything else stays quiet (styles.css:1-3). The marigold (ดาวเรือง) appears only on the one live thing: the device under your files, the ring filling around a send, the single primary button. Its rarity is the message.
+Yon looks like an open palm held out: relaxed, always ready to give, asking nothing back. The stage declares its one idea and obeys it — devices are square tiles carrying their initials, progress is a flat marigold strip along the tile you tossed to, and everything else stays quiet (styles.css:1-3). The marigold (ดาวเรือง) appears only on the one live thing: the device under your files, the strip filling on a send, the single primary button. Its rarity is the message.
 
-Floating surfaces are made of real glass — translucent, blurred, lit from a top edge — because they genuinely hover over a softly lit backdrop; the glass is structural material that communicates what floats above the stage, not decoration. Every control answers every state (hover, focus, disabled, busy, error) with the same calm voice: nothing jumps, nothing shouts, nothing lies.
+**Flat, not glossy.** Since 0.2.9 the system is deliberately flat: solid surfaces, 1px hairlines, no shadows, no blur, no glows, no rounded corners anywhere. Depth is expressed by stacking order and hairline separation, never by shadow or blur. Every control answers every state (hover, focus, disabled, busy, error) with the same calm voice: nothing jumps, nothing shouts, nothing lies.
 
-**The New Marigold.** The brand yellow is #FEDD00 — a much lighter marigold than the original #e8a317 it replaced. One yellow serves both color schemes (~12.8:1 against dark ink, ~12:1 against light ink). Its lightness means it can never be the contrast carrier on light surfaces: every accent *indicator* (progress ring, drop target, badge, progress bar) pairs the yellow with an ink edge, and accent *surfaces* always carry ink text. That pairing rule is the price of the brand color and it is not negotiable.
+**The New Marigold.** The brand yellow is #FEDD00 — a much lighter marigold than the original #e8a317 it replaced. One yellow serves both color schemes (~12.8:1 against dark ink, ~12:1 against light ink). Its lightness means it can never be the contrast carrier on light surfaces: every accent *indicator* (progress strip, drop target, badge) pairs the yellow with an ink edge, and accent *surfaces* always carry ink text. That pairing rule is the price of the brand color and it is not negotiable.
 
 **Key Characteristics:**
 - One accent voice, spent on exactly one element per screen
-- Liquid glass reserved for the few large floating surfaces; small controls stay translucent without blur
-- Depth = floating order (sheet > tray > stage), expressed through glass opacity + shadow scale
-- Circles everywhere devices appear; the ring is the only progress indicator
-- Every motion has a reduced-motion answer; every glass effect has a reduced-transparency answer
+- Solid surfaces with hairline edges; separation by lines and spacing, not shadows
+- Squares are the silhouette — tiles, buttons, sheets, chips all sharp
+- The flat progress strip is the only progress indicator
+- Every motion has a reduced-motion answer
 
 ## Colors
 
 A warm paper neutral field with a single marigold voice and two functional tones (ok/bad) that only ever report outcomes. Light and dark are equal citizens — every token has a dark twin, defined together in `src/styles.css` `:root` and the `prefers-color-scheme` block.
 
 ### Primary
-- **Marigold** (#FEDD00, both color schemes): the accent. The ring around a sending device (over its ink halo), the drag target's halo, the primary button, the fab. Used on ≤ one live element per screen — rarity is the point. Never as bare indicator on a light surface without its ink edge.
+- **Marigold** (#FEDD00, both color schemes): the accent. The progress strip on the sending device, the drag target's rings, the primary button, the pair button. Used on ≤ one live element per screen — rarity is the point. Never as bare indicator on a light surface without its ink edge.
 
 ### Neutral
 - **Paper** (#f5f6f8, dark #181b21): the page behind everything.
 - **Surface** (#ffffff, dark #22262e): raised cards, sheets' solid fallback.
 - **Ink** (#1e222b, dark #eceef2): all primary text and the focus-indicator ink ring.
 - **Muted** (#676d7c, dark #8e95a5): hints, secondary states, quiet buttons. Held at ≥4.5:1 on Paper and Surface (WCAG AA).
-- **Line** (#e3e6eb, dark #323741): hairline borders and the dashed search circle.
-- **Avatar** (#e9ecf1, dark #2b3039): resting device circles before interaction tints them.
+- **Line** (#e3e6eb, dark #323741): hairline borders and the dashed search square.
+- **Avatar** (#e9ecf1, dark #2b3039): resting device tiles before interaction tints them.
 
 ### Functional
 - **Ok** (#1f7d55, dark #5cc596): success status text and paired confirmations, ≥4.5:1 at 13px (AA).
@@ -148,7 +148,7 @@ A warm paper neutral field with a single marigold voice and two functional tones
 
 **Body/Display Font:** system UI stack — `system-ui, -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif` (no webfont; the platform voice, deliberately)
 
-**Character:** Neutral, native, unbranded — type stays out of the way so the circles and the marigold carry identity. Hierarchy comes from weight and size steps only; there is no display face, no uppercase tracking, no letterforms of our own.
+**Character:** Neutral, native, unbranded — type stays out of the way so the tiles and the marigold carry identity. Hierarchy comes from weight and size steps only; there is no display face, no uppercase tracking, no letterforms of our own.
 
 ### Hierarchy
 - **Headline** (600, 22px, 1.3, -0.01em): the one h1 on the stage ("Choose a device, or drop files on it"). Phone page: 1.5rem.
@@ -166,72 +166,73 @@ Single-column stage, centered and calm. The desktop window pads `18px 24px` with
 
 ## Elevation & Depth
 
-Glass is structural material: opacity + blur + a lit top edge communicate *how far* a surface floats, and the shadow scale matches it — bigger surface, higher float, heavier shadow. Depth order, bottom to top: the stage (flat, no glass) → orbit avatars and tray (light glass, soft local shadow) → header (clear until content scrolls beneath, then a glass edge) → sheets (thickest glass, 70px falloff) → the always-present backdrop glows (`body::before`, two fixed radial gradients that give the glass something to bend).
+Flat system: nothing casts a shadow and nothing blurs. Stacking order (sheet > tray > stage) is expressed by position, solid fills and hairline edges; a surface that sits "above" another simply draws a 1px `--line` edge against it. The dim behind a modal is the one depth effect: `::backdrop` ink at 36%, no blur.
 
-### Shadow Vocabulary
-- **Floating-small** (`--glass-shadow: 0 1px 1px rgb(20 24 32 / 0.04), 0 14px 34px -14px rgb(20 24 32 / 0.22)`; dark twin at styles.css:1192): orbit avatars, device-list rows, tray, update bar.
-- **Sheet** (`inset 0 1px 0 var(--glass-edge), 0 30px 70px -24px rgb(0 0 0 / 0.45)`): modals — the only 70px shadow in the system.
-- **Fab** (`inset 0 1px 0 var(--glass-edge), 0 12px 32px -10px accent/70%`): the pair button — its glow is the accent itself.
-- **Drag lift** (`0 0 0 3px accent, 0 12px 30px -12px accent/60%`): the device under dragged files, with `translateY(-3px) scale(1.06)`.
+### Edge Vocabulary
+- **Hairline** (`1px var(--line)`): every panel, list row, tray item, sheet and button edge. Hover raises a row by tinting its fill (`--avatar`), never by lifting it.
+- **Sheet**: solid `--surface`, hairline border, radius 0.
+- **Pair button**: solid marigold, hairline ink edge at 18%, radius 0.
+- **Drag target**: `0 0 0 3px var(--accent)` + `0 0 0 5px var(--ink)` rings and a slight scale — rings are outlines, not shadows, so no glow is involved.
 
 ### Named Rules
-**The Blur-Budget Rule.** Backdrop blur (the expensive part) only on the few large floating surfaces; small controls get the translucent tint and bright edge without it (styles.css:1174-1181).
+**The Flat-Material Rule.** No `box-shadow` with a blur radius, no `backdrop-filter`, no gradients-as-glow anywhere. Depth = order + hairlines; the two exceptions are the ink focus halo and the drag rings, both hard-edged outlines.
 
-**The Escape Hatch Rule.** Every material effect answers `prefers-reduced-motion` and `prefers-reduced-transparency` (glass tokens collapse to `--surface`, blur to none) — the system must survive both switched on (styles.css:1331+, 1392).
+**The Escape Hatch Rule.** Every motion answers `prefers-reduced-motion`; the glass token aliases remain so the reduced-transparency collapse keeps working if translucency ever returns (styles.css:1339+, 1425+).
 
 ## Shapes
 
-Circles are the product's silhouette: device avatars are `50%` discs, the fab is a `999px` pill, the progress ring follows the circle. Rectangles soften in proportion to their size — controls and menu items at `8-10px`, menus at `12px`, sheets at `18px`, the drop zone at `28px`. Borders are `1px` hairlines (`--line` on flat, `--glass-line` on glass); the only dashed border in the system means *searching* (the breathing circle) or *a place files may land* (drop zone, ghost chip). Drag feedback changes the border color and adds a ring — never a fill.
+Sharp everywhere: radius is 0 on every surface — sheets, buttons, inputs, menus, chips, tray items, avatars. Device tiles are squares carrying initials; the progress strip runs along a tile's bottom edge. Borders are `1px` hairlines (`--line`); the only dashed border in the system means *searching* (the breathing square) or *a place files may land* (drop zone, ghost chip). Drag feedback changes the border color and adds the ring outline — never a fill.
 
 ## Components
 
 Buttons are calm and precise: they hold their shape across states, answer hover with a brightness or tint shift (never a jump), and carry focus as a two-layer ink halo (`0 0 0 2px var(--bg), 0 0 0 4px var(--ink)` — the ink ring carries WCAG 2.2 §2.4.11 contrast, not the accent).
 
 ### Buttons
-- **Shape:** 10px radius controls; the fab is a 999px pill; icon buttons are 36px squares.
+- **Shape:** radius 0 everywhere; icon buttons are 36px squares.
 - **Primary** (`.primary`, phone `.big`): marigold background, ink text, 600 weight, ~48px height.
 - **Quiet** (`.quiet`, phone `.quiet`): transparent, muted text, hairline border, centered.
 - **Icon** (`.icon`): 36px, svg-only, always with an `aria-label`; 28px `.icon.small` inside rows.
 - **Danger text** (`.danger-text`, `.forget`): `--bad` text, never a filled red button.
-- **Hover / Focus:** hover tints (`filter: brightness(1.05)` on glass, `var(--accent)` takeover on avatars); focus is the ink halo, no outline-color exceptions.
+- **Hover / Focus:** hover tints (`filter: brightness(1.05)`, `var(--avatar)` takeover on avatars); focus is the ink halo, no outline-color exceptions.
 
 ### Sheets (signature surface)
-- **Style:** native `<dialog>` + popover, thickest glass (`--glass-thick`, blur-thick), 18px radius, hairline edge.
-- **Behavior:** `::backdrop` dims only (36% ink, no full-window blur — it costs more than it adds); the safe action is auto-focused (`AskSheet` focuses Keep, `IncomingDialog` focuses Decline so Enter can never accept); Esc cancels via `onCancel`.
+- **Style:** native `<dialog>` + popover, solid `--surface`, 1px hairline, radius 0.
+- **Behavior:** `::backdrop` dims only (36% ink, no blur); the safe action is auto-focused (`AskSheet` focuses Keep, `IncomingDialog` focuses Decline so Enter can never accept); Esc cancels via `onCancel`.
 
-### Device Avatar + Ring
-- **Shape:** 96px circle (40px small in tray/list); initials 26px.
-- **States:** dashed border while searching; marigold background on hover (enabled); disabled at 45% opacity unless a progress ring is running (busy ≠ unavailable); drop target adds the accent ring + lift.
-- **Progress:** `--ring` SVG overlay, stroke-dashoffset driven, 120ms linear — the only progress indicator in the product.
+### Device Tile + Progress Strip
+- **Shape:** 96px square (40px small in tray/list; 28px in the tray); initials 26px.
+- **States:** dashed border while searching; marigold background on hover (enabled); disabled at 45% opacity unless the progress strip is running (busy ≠ unavailable); drop target adds the accent + ink ring outlines and a slight scale.
+- **Progress:** `.busy-bar` — a 3px flat strip along the tile's bottom edge (2px in the tray), accent fill over an ink 15% track with an ink under-edge, 120ms width linear; indeterminate sweeps, reduced motion keeps it still. The only progress indicator in the product.
 
 ### Device Menu
-- **Style:** native `popover="auto"` — light dismiss and Esc for free — glass panel, 12px radius, 200px min width, items 36px tall, plain buttons (no menu ARIA pattern without menu keys).
+- **Style:** native `popover="auto"` — light dismiss and Esc for free — solid surface panel, hairline edge, radius 0, 200px min width, items 36px tall, plain buttons (no menu ARIA pattern without menu keys).
 - **Placement:** right-aligned under the "⋯" button, flips up near the bottom.
 
 ### Tray
-- **Style:** fixed incoming-files list; per-row small glass surface with blur; live text ("Receiving from X, 1.2 MB of 40 MB"); Cancel while running, Show-in-finder + Dismiss when finished; toasts fade on a timer but Activity keeps the record.
+- **Style:** fixed incoming-files list; per-row solid surface with hairline; live text ("Receiving from X, 1.2 MB of 40 MB"); Cancel while running, Show-in-finder + Dismiss when finished; toasts fade on a timer but Activity keeps the record.
 
 ### Inputs / Fields
-- **Style:** hairline border, 10px radius, page-background field.
+- **Style:** hairline border, radius 0, page-background field.
 - **Save model:** save on blur ("nothing typed is ever lost by closing" — SettingsSheet header comment); invalid values revert to the last good value with an inline `hint bad` beside the field; port is validated at the field (1024–65535) before reaching the backend.
 - **Error / Disabled:** errors are inline, `--bad`, adjacent to their field; busy controls disable with `cursor: default`.
 
-### Pair Fab
-- **Style:** pill, accent at 85% over glass, inset lit edge, accent-tinted glow, phone-plus icon, always in reach at `right: 24px / bottom: 24px`.
+### Pair Button
+- **Style:** solid marigold, hairline ink edge at 18%, radius 0, phone-plus icon, always in reach at `right: 24px / bottom: 24px`.
 - **States:** hover brightens, active scales 0.97 (motion-safe), focus is the standard ink halo.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** spend marigold on one live element per screen — the ring, the drop halo, or the primary button, never two at once.
+- **Do** spend marigold on one live element per screen — the progress strip, the drop halo, or the primary button, never two at once.
 - **Do** give every new color a dark twin in the same `:root` blocks, and re-check contrast pairs at the real font size (muted/ok/bad are AA commitments).
-- **Do** put WHY comments on non-obvious decisions — the codebase's mini-ADRs (`.progress-ring` renames, rtl save path, no-preflight Tailwind) are how the system defends itself.
+- **Do** put WHY comments on non-obvious decisions — the codebase's mini-ADRs (the flat-material conversion, rtl save path, no-preflight Tailwind) are how the system defends itself.
 - **Do** scope new utilities through `@theme inline` (tailwind.css) so `bg-accent` and friends follow the app's tokens — one source of truth.
-- **Do** answer every motion and glass effect in the two escape-hatch media queries (motion, transparency).
+- **Do** answer every motion in the reduced-motion media query.
 
 ### Don't:
-- **Don't** fill a drop target with accent — outline + lift only (The No-Blob Rule).
-- **Don't** add backdrop blur to a small control; tint + bright edge only (The Blur-Budget Rule).
-- **Don't** style a new component in raw Tailwind utilities when a token class exists — the floating pair button was the one dialect split, and it now lives in `.pair-fab`; don't grow a second one.
+- **Don't** fill a drop target with accent — outline + rings only (The No-Blob Rule).
+- **Don't** add blur, shadows, gradients or glow — depth is hairlines and stacking order (The Flat-Material Rule).
+- **Don't** round a corner — radius is 0 on every surface, tiles included.
+- **Don't** style a new component in raw Tailwind utilities when a token class exists — the drop zone lives in `.drop-zone`/`.drop-zone-chip`; don't grow a second one.
 - **Don't** claim an ARIA pattern (menu, dialog) without its keyboard semantics — plain buttons in a popover beat a half-applied `role="menu"`.
-- **Don't** animate without a reduced-motion answer, and never animate layout properties casually — transforms, opacity, and the ring's stroke-dashoffset are the palette.
+- **Don't** animate without a reduced-motion answer, and never animate layout properties casually — transforms, opacity, and the strip's width are the palette.

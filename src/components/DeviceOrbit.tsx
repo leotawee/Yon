@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Device } from "../api";
 import { group, isReady, labels, matches, osName } from "../devices";
 import DeviceMenu, { type MenuItem } from "./DeviceMenu";
-import Ring from "./Ring";
+import Bar from "./Bar";
 
 export interface DeviceActivity {
   /** 0..1, or null while connecting / waiting for the other side. */
@@ -101,7 +101,7 @@ export default function DeviceOrbit({
                 title={d.compatible ? `Send files to ${names[d.id]}` : "Needs a newer Yon on one side"}
                 aria-label={`Send files to ${names[d.id]}`}
               >
-                {a?.busy && <Ring progress={a.progress} />}
+                {a?.busy && <Bar progress={a.progress} />}
                 {/* WHY: initials, not kind icons — the status line already says
                     Windows/Mac/Phone, and a name's letters belong to THIS device. */}
                 <span className="initials" aria-hidden>
@@ -148,7 +148,7 @@ export default function DeviceOrbit({
           aria-label={`Send files to ${names[d.id]}`}
         >
           <span className="avatar small" aria-hidden>
-            {a?.busy && <Ring progress={a.progress} />}
+            {a?.busy && <Bar progress={a.progress} />}
             <span className="initials" aria-hidden>
               {initials(names[d.id])}
             </span>
