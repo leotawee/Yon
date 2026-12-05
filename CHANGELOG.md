@@ -2,6 +2,21 @@
 
 Known problems are in red boxes, with the version that fixes them and what to do if you're affected.
 
+## 0.2.9 — 2026-12-06
+
+### Fixed
+
+- **Devices show their initials.** The circles now carry each device's own letters ("14", "MP", "SM") instead of generic laptop/desktop/phone outlines; the status line under each name still says Windows, Mac or Phone.
+- **Empty Activity is centered and readable.** The empty sheet now shows a proper centered message with the privacy note, instead of a single floating line of text.
+- **Selected text and scrollbars follow the palette.** Selection is a marigold-tinted wash; scrollbars use quiet palette thumbs that stay visible on both color schemes.
+- **Everything fits the smallest window.** At 640×480 the orbit previously wrapped and pushed the "You appear as" line off-screen; the stage now compacts (smaller circles, tighter rhythm, one row of devices) so the identity footer and Pair a phone stay visible.
+- **The drop outline is visible on light backgrounds.** While dragging files, the dashed edge that marks the drop area now pairs the marigold with ink, so it no longer fades into light wallpaper.
+
+### Known problems
+
+> [!WARNING]
+> **Computers on the same Wi-Fi may stop seeing each other after an update.** If a device that worked before an update no longer appears (your phone through Reach from anywhere still works), open **System Settings → Privacy & Security → Local Network** on the Mac and make sure **Yon** is allowed, then quit and reopen Yon. On Windows, check **Firewall & network protection → Allow an app through firewall** and allow **Yon** on Private networks. If the toggle is already on, turn it off and back on, or reset it with `tccutil reset LocalNetwork io.github.vactuzx-dot.yon` in Terminal and reopen Yon.
+
 ## 0.2.8 — 2026-11-30
 
 ### New
