@@ -1,0 +1,378 @@
+{
+  "title": "Yon: it was never a cloud problem",
+  "fps": 60,
+  "width": 1920,
+  "height": 1080,
+  "duration": 60,
+  "bpm": 100,
+  "poster": 44.6,
+  "scenes": [
+    {
+      "id": "deadline",
+      "start": 0,
+      "end": 6
+    },
+    {
+      "id": "search",
+      "start": 6,
+      "end": 12
+    },
+    {
+      "id": "cloud",
+      "start": 12,
+      "end": 30
+    },
+    {
+      "id": "friend",
+      "start": 30,
+      "end": 36
+    },
+    {
+      "id": "toss",
+      "start": 36,
+      "end": 49
+    },
+    {
+      "id": "done",
+      "start": 49,
+      "end": 54
+    },
+    {
+      "id": "outro",
+      "start": 54,
+      "end": 60
+    }
+  ],
+  "due": 59,
+  "race": {
+    "t0": 17,
+    "t1": 27,
+    "m0": 15,
+    "m1": 38,
+    "p": 1.4
+  },
+  "clock": [
+    [
+      0,
+      12
+    ],
+    [
+      12,
+      14
+    ],
+    [
+      17,
+      15
+    ],
+    [
+      27,
+      38
+    ],
+    [
+      30,
+      38.4
+    ],
+    [
+      36,
+      39
+    ],
+    [
+      49,
+      41
+    ],
+    [
+      60,
+      41.6
+    ]
+  ],
+  "thoughts": [
+    {
+      "t": 6.6,
+      "until": 9.2,
+      "text": "ssd? broke college student era.",
+      "icon": "ssd",
+      "cross": 7.9
+    },
+    {
+      "t": 9.6,
+      "until": 12.2,
+      "text": "borrow one? everyone's in class.",
+      "icon": "clock",
+      "cross": 10.8
+    },
+    {
+      "t": 17.6,
+      "until": 22.4,
+      "text": "…then download it all again on the pc. cool cool cool.",
+      "icon": "cloud",
+      "cross": 0
+    },
+    {
+      "t": 27.6,
+      "until": 30.2,
+      "text": "it's 11:38. i'm cooked.",
+      "icon": "clock",
+      "cross": 0
+    }
+  ],
+  "chat": [
+    {
+      "t": 30.8,
+      "from": "friend",
+      "name": "maya",
+      "text": "wait. why not just yon it"
+    },
+    {
+      "t": 33.0,
+      "from": "me",
+      "name": "me",
+      "text": "the what"
+    },
+    {
+      "t": 34.4,
+      "from": "friend",
+      "name": "maya",
+      "text": "it just sends. no cloud, no cap"
+    },
+    {
+      "t": 50.2,
+      "from": "me",
+      "name": "me",
+      "text": "ok that was lowkey insane"
+    }
+  ],
+  "outro": {
+    "t": 57.0,
+    "line": "toss files to nearby devices.",
+    "sub": "yon.meo.in.th · free · open source"
+  },
+  "cues": [
+    {
+      "t": 0.3,
+      "kind": "room",
+      "note": "room tone: fan hum, a laptop, far-off city"
+    },
+    {
+      "t": 4.7,
+      "kind": "save",
+      "note": "cmd-S: a small click and a soft ping"
+    },
+    {
+      "t": 5.0,
+      "kind": "folder",
+      "note": "the folder pops out of the screen: heavy thunk"
+    },
+    {
+      "t": 6.6,
+      "kind": "think",
+      "note": "thought bubble pops"
+    },
+    {
+      "t": 7.9,
+      "kind": "nope",
+      "note": "idea crossed out"
+    },
+    {
+      "t": 9.6,
+      "kind": "think",
+      "note": "thought bubble pops"
+    },
+    {
+      "t": 10.8,
+      "kind": "nope",
+      "note": "idea crossed out"
+    },
+    {
+      "t": 12.0,
+      "kind": "cloud",
+      "note": "clouds gather over the folder"
+    },
+    {
+      "t": 14.5,
+      "kind": "error",
+      "note": "not enough space: low bwomp"
+    },
+    {
+      "t": 17.6,
+      "kind": "think",
+      "note": "thought bubble pops"
+    },
+    {
+      "t": 17.0,
+      "kind": "tick",
+      "note": "the clock starts to race: ticks speed up"
+    },
+    {
+      "t": 27.0,
+      "kind": "tickend",
+      "note": "ticks stop at 11:38"
+    },
+    {
+      "t": 27.6,
+      "kind": "think",
+      "note": "thought bubble pops"
+    },
+    {
+      "t": 29.6,
+      "kind": "hush",
+      "note": "everything drops out"
+    },
+    {
+      "t": 30.8,
+      "kind": "buzz",
+      "note": "phone buzzes on the desk"
+    },
+    {
+      "t": 30.8,
+      "kind": "chat",
+      "note": "message arrives"
+    },
+    {
+      "t": 33.0,
+      "kind": "send",
+      "note": "reply sent"
+    },
+    {
+      "t": 34.4,
+      "kind": "chat",
+      "note": "message arrives"
+    },
+    {
+      "t": 35.6,
+      "kind": "inhale",
+      "note": "a breath, the room warms up"
+    },
+    {
+      "t": 36.0,
+      "kind": "open",
+      "note": "Yon opens, the beat starts"
+    },
+    {
+      "t": 37.6,
+      "kind": "found",
+      "note": "the PC shows up: two-note ping"
+    },
+    {
+      "t": 39.2,
+      "kind": "drop",
+      "note": "folder dropped on the PC tile"
+    },
+    {
+      "t": 39.4,
+      "kind": "dialog",
+      "note": "the Accept dialog pops up on the PC"
+    },
+    {
+      "t": 41.8,
+      "kind": "click",
+      "note": "Accept clicked"
+    },
+    {
+      "t": 42.1,
+      "kind": "toss",
+      "note": "the folder is tossed: whoosh across the room, chunk by chunk"
+    },
+    {
+      "t": 47.3,
+      "kind": "check",
+      "note": "whole again: green check, A major chime"
+    },
+    {
+      "t": 47.5,
+      "kind": "jump",
+      "note": "she jumps"
+    },
+    {
+      "t": 48.4,
+      "kind": "open-project",
+      "note": "project opens on the PC"
+    },
+    {
+      "t": 50.2,
+      "kind": "send",
+      "note": "reply sent"
+    },
+    {
+      "t": 53.4,
+      "kind": "whoosh",
+      "note": "camera flies out of the window"
+    },
+    {
+      "t": 55.0,
+      "kind": "build",
+      "note": "logo blocks assemble in the night sky"
+    },
+    {
+      "t": 58.0,
+      "kind": "swell",
+      "note": "logo complete"
+    },
+    {
+      "t": 59.4,
+      "kind": "end",
+      "note": "fade out, silent at 60"
+    }
+  ],
+  "captions": [
+    {
+      "t": 0.8,
+      "until": 5.8,
+      "caption": "24 GB. Due in 47 minutes.",
+      "sub": "The project is done. The good PC is across the room."
+    },
+    {
+      "t": 6.4,
+      "until": 11.8,
+      "caption": "No SSD. No USB. No plan.",
+      "sub": "Classic college budget."
+    },
+    {
+      "t": 12.6,
+      "until": 20.6,
+      "caption": "So: the cloud.",
+      "sub": "15 GB free. The folder is 24 GB. Split it, upload it, wait."
+    },
+    {
+      "t": 21.0,
+      "until": 29.4,
+      "caption": "Then download it all again.",
+      "sub": "On a computer three steps away."
+    },
+    {
+      "t": 31.2,
+      "until": 35.6,
+      "caption": "One text changes everything.",
+      "sub": "Maya has heard of Yon."
+    },
+    {
+      "t": 36.4,
+      "until": 41.5,
+      "caption": "Yon finds the PC by itself.",
+      "sub": "Same Wi-Fi. No account. No cloud."
+    },
+    {
+      "t": 41.9,
+      "until": 44.5,
+      "caption": "You decide what arrives.",
+      "sub": "Nothing is written until you press Accept."
+    },
+    {
+      "t": 44.7,
+      "until": 47.3,
+      "caption": "Tossed straight across.",
+      "sub": "Device to device, sealed with mutual TLS 1.3."
+    },
+    {
+      "t": 47.6,
+      "until": 50.8,
+      "caption": "Whole again. Checked.",
+      "sub": "Every file verified with SHA-256. Nothing overwritten."
+    },
+    {
+      "t": 51.0,
+      "until": 54.0,
+      "caption": "18 minutes to spare.",
+      "sub": "Whole folders, any size. Phones too, with a QR code."
+    }
+  ]
+}

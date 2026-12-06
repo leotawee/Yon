@@ -32,6 +32,7 @@ site-pages/
 dist-film/
 web/film/film.wav
 web/reel/film.wav
+web/film2/film.wav
 
 # Local agent config
 .claude/

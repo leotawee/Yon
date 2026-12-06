@@ -126,7 +126,12 @@ const FACES: { n: V3; c: V3[]; shade: number }[] = [
 const AO = [0.5, 0.68, 0.84, 1];
 
 /** Mesh the voxels: exposed faces only, with ambient occlusion per corner. */
-export function meshVoxels(vox: Voxels, palette: PaletteEntry[]): Float32Array {
+export function meshVoxels(
+  vox: Voxels,
+  palette: PaletteEntry[],
+  /** Drop faces that no camera can see (return true to skip face (nx,ny,nz) of voxel x,y,z). */
+  hidden?: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => boolean,
+): Float32Array {
   const out: number[] = [];
   const solid = (x: number, y: number, z: number) => vox.get(x, y, z) !== undefined;
   for (const [k, v] of vox.map) {
@@ -140,6 +145,7 @@ export function meshVoxels(vox: Voxels, palette: PaletteEntry[]): Float32Array {
     for (const f of FACES) {
       const [nx, ny, nz] = f.n;
       if (solid(x + nx, y + ny, z + nz)) continue;
+      if (hidden && hidden(x, y, z, nx, ny, nz)) continue;
       // The two edge neighbours and the corner neighbour, one layer out.
       const axis = nx !== 0 ? 0 : ny !== 0 ? 1 : 2;
       const [u, w] = axis === 0 ? [1, 2] : axis === 1 ? [0, 2] : [0, 1];
@@ -167,6 +173,13 @@ export function meshVoxels(vox: Voxels, palette: PaletteEntry[]): Float32Array {
   return new Float32Array(out);
 }
 
+// Scratch space for meshCubes: it runs for every moving box on every frame, so
+// it must not allocate (a few hundred boxes x six faces of small arrays per
+// frame made the garbage collector stutter the picture).
+const rotOut: V3 = [0, 0, 0];
+const corners = new Float64Array(12);
+const QUAD = [0, 1, 2, 0, 2, 3];
+
 function meshCubes(cubes: Cube[], buf: Float32Array): number {
   let o = 0;
   for (const cb of cubes) {
@@ -176,23 +189,39 @@ function meshCubes(cubes: Cube[], buf: Float32Array): number {
     if (sx <= 0 || sy <= 0 || sz <= 0) continue;
     const rx = cb.rx ?? 0, ry = cb.ry ?? 0;
     const cxr = Math.cos(rx), sxr = Math.sin(rx), cyr = Math.cos(ry), syr = Math.sin(ry);
-    const rot = (x: number, y: number, z: number): V3 => {
-      // rx first (about x), then ry (about y)
+    // rx first (about x), then ry (about y); writes into rotOut
+    const rot = (x: number, y: number, z: number) => {
       const y1 = y * cxr - z * sxr, z1 = y * sxr + z * cxr;
-      return [x * cyr + z1 * syr, y1, -x * syr + z1 * cyr];
+      rotOut[0] = x * cyr + z1 * syr;
+      rotOut[1] = y1;
+      rotOut[2] = -x * syr + z1 * cyr;
     };
     const e = cb.e ?? 0;
+    const [r, g, b] = cb.c;
     for (const f of FACES) {
-      const n = rot(f.n[0], f.n[1], f.n[2]);
+      rot(f.n[0], f.n[1], f.n[2]);
+      const n0 = rotOut[0], n1 = rotOut[1], n2 = rotOut[2];
       // Shade from the rotated normal: up is bright, sides mid, down dark.
-      const shade = e ? 1 : n[1] >= 0 ? 0.66 + 0.34 * n[1] + 0.14 * Math.abs(n[0]) * (1 - n[1]) : 0.66 + 0.14 * Math.abs(n[0]) + 0.14 * n[1];
-      const pts = f.c.map((c) => {
-        const r = rot((c[0] - 0.5) * sx, (c[1] - 0.5) * sy, (c[2] - 0.5) * sz);
-        return [cx + r[0], cy + r[1], cz + r[2]];
-      });
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        const p = pts[i];
-        buf.set([p[0], p[1], p[2], cb.c[0] * shade, cb.c[1] * shade, cb.c[2] * shade, e, n[0], n[1], n[2]], o);
+      const shade = e ? 1 : n1 >= 0 ? 0.66 + 0.34 * n1 + 0.14 * Math.abs(n0) * (1 - n1) : 0.66 + 0.14 * Math.abs(n0) + 0.14 * n1;
+      for (let k = 0; k < 4; k++) {
+        const c = f.c[k];
+        rot((c[0] - 0.5) * sx, (c[1] - 0.5) * sy, (c[2] - 0.5) * sz);
+        corners[k * 3] = cx + rotOut[0];
+        corners[k * 3 + 1] = cy + rotOut[1];
+        corners[k * 3 + 2] = cz + rotOut[2];
+      }
+      for (let q = 0; q < 6; q++) {
+        const i = QUAD[q] * 3;
+        buf[o] = corners[i];
+        buf[o + 1] = corners[i + 1];
+        buf[o + 2] = corners[i + 2];
+        buf[o + 3] = r * shade;
+        buf[o + 4] = g * shade;
+        buf[o + 5] = b * shade;
+        buf[o + 6] = e;
+        buf[o + 7] = n0;
+        buf[o + 8] = n1;
+        buf[o + 9] = n2;
         o += FLOATS;
       }
     }
@@ -211,12 +240,12 @@ void main() { vC = aC; vW = aP; vN = aN; gl_Position = uVP * vec4(aP, 1.0); }`;
 const VOX_FS = `
 precision highp float;
 varying vec4 vC; varying vec3 vW; varying vec3 vN;
-uniform vec3 uEye, uLight, uFog; uniform float uFogD;
+uniform vec3 uEye, uLight, uFog; uniform float uFogD, uTexel;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void main() {
   // A 4x4-texel "block texture" in world space, stepped in from the face so
   // the texel never flickers between two cells.
-  vec3 q = floor((vW - vN * 0.01) * 4.0);
+  vec3 q = floor((vW - vN * 0.01) * uTexel);
   float tex = mix(0.95 + 0.08 * hash(q), 1.0, vC.a);
   vec3 lit = vC.rgb * tex * mix(uLight, vec3(1.0), vC.a) + vC.rgb * vC.a * 0.25;
   float d = distance(vW, uEye) * uFogD;
@@ -264,7 +293,8 @@ export interface Engine {
 }
 
 /** low = size of the pixel buffer (the film's "resolution"). */
-export function createEngine(canvas: HTMLCanvasElement, world: Float32Array, low: [number, number], preserve = false): Engine {
+/** texel = block-texture cells per voxel edge (4 for the first film, finer for a more Minecraft grain). */
+export function createEngine(canvas: HTMLCanvasElement, world: Float32Array, low: [number, number], preserve = false, texel = 4): Engine {
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: preserve });
   if (!gl) throw new Error("WebGL is not available");
 
@@ -370,6 +400,7 @@ export function createEngine(canvas: HTMLCanvasElement, world: Float32Array, low
     gl.uniform3fv(U(vox, "uLight"), f.light);
     gl.uniform3fv(U(vox, "uFog"), f.fog);
     gl.uniform1f(U(vox, "uFogD"), f.fogDensity);
+    gl.uniform1f(U(vox, "uTexel"), texel);
     drawMesh(worldBuf, worldCount);
     const n = meshCubes(f.cubes, dyn);
     gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf);

@@ -112,13 +112,14 @@ const day = new Date().toISOString().slice(0, 10);
 await Bun.write(
   `${site}/sitemap.xml`,
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
-    [`${SITE}/`, `${SITE}/film/`, `${SITE}/reel/`].map((u) => `  <url><loc>${u}</loc><lastmod>${day}</lastmod></url>\n`).join("") +
+    [`${SITE}/`, `${SITE}/film/`, `${SITE}/film2/`, `${SITE}/reel/`].map((u) => `  <url><loc>${u}</loc><lastmod>${day}</lastmod></url>\n`).join("") +
     `</urlset>\n`,
 );
 // The films, each with an algorithmic soundtrack: the voxel film (web/film/,
-// plain WebGL) and the editorial reel (web/reel/, 2D canvas; it borrows
+// plain WebGL), the 60 s story film (web/film2/, the same renderer; it borrows
+// ../film/film.css) and the editorial reel (web/reel/, 2D canvas; it borrows
 // ../film/film.css).
-for (const dir of ["film", "reel"]) {
+for (const dir of ["film", "film2", "reel"]) {
   for (const f of ["index.html", "film.css", "film.mp3"]) {
     const src = Bun.file(`web/${dir}/${f}`);
     if (f !== "film.css" || (await src.exists())) await Bun.write(`${site}/${dir}/${f}`, src);

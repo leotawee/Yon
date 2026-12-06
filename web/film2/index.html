@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Yon: it was never a cloud problem</title>
+    <meta name="description" content="A 60-second film drawn live with WebGL: a student, a 24 GB project folder, a deadline and the PC three steps away." />
+    <meta name="theme-color" content="#101218" />
+    <link rel="canonical" href="https://yon.meo.in.th/film2/" />
+    <meta property="og:type" content="video.other" />
+    <meta property="og:site_name" content="Yon" />
+    <meta property="og:title" content="Yon: it was never a cloud problem" />
+    <meta property="og:description" content="A 60-second film drawn live with WebGL: a student, a 24 GB project folder, a deadline and the PC three steps away." />
+    <meta property="og:url" content="https://yon.meo.in.th/film2/" />
+    <meta property="og:image" content="https://yon.meo.in.th/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoObject",
+        "name": "Yon: it was never a cloud problem",
+        "description": "A 60-second voxel film drawn live with WebGL: a student has to move a 24 GB project folder to the PC across the room before the deadline, without an external drive. The cloud route is slow and too small; Yon tosses the whole folder straight across the room.",
+        "thumbnailUrl": "https://yon.meo.in.th/og.jpg",
+        "uploadDate": "2026-12-06",
+        "duration": "PT1M",
+        "embedUrl": "https://yon.meo.in.th/film2/"
+      }
+    </script>
+    <link rel="icon" href="../icon.png" />
+    <link rel="stylesheet" href="../film/film.css" />
+    <script src="film.js" defer></script>
+  </head>
+  <body>
+    <h1 class="sr">Yon: it was never a cloud problem</h1>
+    <p class="sr">
+      A film about Yon, the free open-source app for sending files between Macs, Windows PCs and phones.
+      It is 11:12 AM and a student's project is due at 11:59 AM. The 24 GB folder is on her MacBook, the PC she needs is across the room,
+      and she has no external drive. The free cloud storage is too small and the upload crawls. A friend texts "why not just yon it".
+      Yon finds the PC on the same Wi-Fi, she drops the folder on it, accepts on the PC, and the folder is tossed across the room,
+      checked and whole. She finishes with time to spare.
+      <a href="../">Go to the Yon site</a>.
+    </p>
+    <div class="film hint" aria-label="Yon: it was never a cloud problem, a film">
+      <div class="frame">
+        <canvas class="film-gl" aria-hidden="true"></canvas>
+        <canvas class="film-cap" aria-hidden="true"></canvas>
+        <p class="film-fallback">This film needs WebGL. <a href="../">Read about Yon</a> instead.</p>
+        <p class="rotate">Turn your phone sideways for a bigger picture.</p>
+      </div>
+
+      <a class="door" href="../" aria-label="Skip the film and go to the Yon site">
+        <span class="door-label">Skip to site</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect class="glow" x="5" y="3" width="14" height="18" rx="1" />
+          <g class="shut"><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M12 3v18M5 9h14M5 15h14" /></g>
+          <g class="open"><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M5 3l7 2.5v13L5 21z" /><path d="M8.5 9v6" /></g>
+        </svg>
+      </a>
+
+      <button type="button" class="sound-pill">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+        Tap for sound
+      </button>
+
+      <button type="button" class="film-start">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+        Play film
+      </button>
+
+      <div class="bar">
+        <button type="button" class="ibtn film-play" aria-label="Pause">
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+        </button>
+        <span class="film-time" aria-hidden="true">0:00</span>
+        <input class="film-seek" type="range" min="0" max="60" step="0.01" value="0" aria-label="Position in the film" />
+        <span class="film-left" aria-hidden="true">-1:00</span>
+        <div class="vol">
+          <button type="button" class="ibtn film-sound" aria-label="Mute">
+            <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" /></svg>
+            <svg class="i-low" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M16.5 9a4 4 0 0 1 0 6" /></svg>
+            <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h4l5 4v-13l-5 4z" /><path d="M17 9.5l4 5M21 9.5l-4 5" /></svg>
+          </button>
+          <input class="film-vol" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume" />
+        </div>
+        <button type="button" class="ibtn film-full" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        </button>
+      </div>
+
+      <section class="end" aria-label="What next" hidden>
+        <div class="end-card">
+          <div class="seal" aria-hidden="true">โยน</div>
+          <h2>That's Yon.</h2>
+          <p>Free and open source. No account, no cloud. For macOS and Windows.</p>
+          <a class="primary" href="../#download">Download Yon</a>
+          <div class="end-row">
+            <button type="button" class="ghost film-again">Watch again</button>
+            <a class="ghost" href="../">Explore the site</a>
+          </div>
+          <a class="end-link" href="https://github.com/leotawee/Yon">Source on GitHub</a>
+          <p class="end-note">Drawn live in your browser with WebGL. The music is algorithmic, made by a Python script.</p>
+        </div>
+      </section>
+    </div>
+    <noscript><p class="nojs">The film needs JavaScript. <a href="../">Go to the Yon site</a>.</p></noscript>
+  </body>
+</html>

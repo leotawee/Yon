@@ -5,6 +5,7 @@
 //   bun run scripts/render-film.ts --seconds 20..24    # quick check of a slice
 //   bun run scripts/render-film.ts --frames-only       # PNGs only, kept in dist-film/frames
 //   FILM=web/reel bun run scripts/render-film.ts       # the editorial reel -> dist-film/yon-reel.mp4
+//   FILM=web/film2 bun run scripts/render-film.ts      # the 60 s story film -> dist-film/yon-film2.mp4
 //
 // Pipeline: Bun.build bundles the film script -> Bun.serve (127.0.0.1, random
 // port) serves the film page with a driver script -> headless Chromium calls
@@ -32,9 +33,9 @@ import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const ROOT = resolve(import.meta.dir, "..");
-// FILM=web/reel renders the editorial reel instead of the voxel film.
+// FILM=web/reel renders the editorial reel, FILM=web/film2 the 60 s story film.
 const FILM_DIR = join(ROOT, process.env.FILM || "web/film");
-const NAME = FILM_DIR.endsWith("reel") ? "yon-reel" : "yon-film";
+const NAME = FILM_DIR.endsWith("reel") ? "yon-reel" : FILM_DIR.endsWith("film2") ? "yon-film2" : "yon-film";
 const OUT_DIR = join(ROOT, "dist-film");
 const STALL_MS = 120_000; // no frame for this long = the page is stuck
 const POSTER_T = 64;
@@ -472,7 +473,7 @@ async function main() {
 
       // Poster: straight from the lossless PNG for t=64s when that frame was
       // rendered; a slice without it gets a poster of its own first frame.
-      const posterIdx = Math.round((NAME === "yon-reel" ? timeline.poster : POSTER_T) * fps) - first;
+      const posterIdx = Math.round((NAME === "yon-film" ? POSTER_T : timeline.poster) * fps) - first;
       const idx = posterIdx >= 0 && posterIdx < count ? posterIdx : 0;
       const jpg = join(OUT_DIR, `${NAME}${suffix}.jpg`);
       await run(

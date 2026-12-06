@@ -77,6 +77,8 @@ function playerMode(root: HTMLElement, createFilm: CreateFilm, W: number, H: num
   let soundBlocked = false; // the browser refused to start the sound
   let last = 0;
   let raf = 0;
+  let audioSeen = -1; // last audio.currentTime reading and the frame time it first showed up
+  let audioAt = 0;
   const audioOn = () => !audio.paused;
 
   // Volume: remembered between visits. iOS ignores audio.volume (it stays at 1),
@@ -153,8 +155,20 @@ function playerMode(root: HTMLElement, createFilm: CreateFilm, W: number, H: num
     if (!running) return;
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    // The sound is the clock while it plays; otherwise a wall clock.
-    t = audioOn() ? audio.currentTime : t + dt;
+    // The sound is the clock while it plays, otherwise a wall clock. Browsers
+    // update audio.currentTime in coarse steps (and Firefox rounds it), so the
+    // time is the last reading plus the wall time since it last changed: smooth,
+    // and always anchored to the sound, so the picture never drifts behind it.
+    // It may not step backwards by less than a reading's worth.
+    if (audioOn()) {
+      const a = audio.currentTime;
+      if (a !== audioSeen) {
+        audioSeen = a;
+        audioAt = now;
+      }
+      const est = a + Math.min((now - audioAt) / 1000, 0.1);
+      t = est < t && t - est < 0.1 ? t : est;
+    } else t += dt;
     if (t >= film.duration) return finish();
     show();
     raf = requestAnimationFrame(frameLoop);
