@@ -256,6 +256,13 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
               Send files to your other Macs and PCs over the internet, no cloud in between.
             </p>
           ) : (
+            <>
+              {!state.settings.tunnel_supported && (
+                <p className="hint bad">
+                  Tunnels need a relay with tunnels enabled (YON_TUNNEL=1) — self-host or ask the
+                  operator. These computers stay out of the send list until then.
+                </p>
+              )}
             <ul className="trusted">
               {state.settings.computers.map((c) => (
                 <li key={c.id}>
@@ -272,6 +279,7 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
                 </li>
               ))}
             </ul>
+            </>
           )}
           <button type="button" className="quiet pair-button" onClick={() => setPairingComputer(true)}>
             Pair a computer
@@ -391,6 +399,7 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
       )}
       {pairingComputer && (
         <PairComputerSheet
+          tunnelSupported={state.settings.tunnel_supported}
           onPaired={(settings) => onChange({ ...state, settings })}
           onClose={() => setPairingComputer(false)}
         />

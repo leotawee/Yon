@@ -194,3 +194,25 @@ Related, out of scope here: the scrutiny surfaced a pre-existing phone bug —
 flattened phone receives collide same-named files (`photos/a.jpg` and
 `docs/a.jpg` both arrive as `a.jpg`, `link/mod.rs:604-612`). Logged for its
 own fix.
+
+## Addendum (2026-12-19): join credit
+
+Decision 4 leaves the two tunnel sockets silent between "proved T" and
+"joined", but the relay closes any socket that sends a *binary* frame before
+both ends are joined (`peer` still unset) — and the sender speaks first
+(TLS ClientHello). Wire amendment, implemented in `link/tunnel.rs`:
+
+- **The joiner's first frame MUST be a credit granting the full window**
+  (8 MiB), sent right after its proof — its proof is what made the relay
+  join the two ends, so the frame can only be forwarded after the join.
+- **The knocker MUST NOT send data until the first frame arrives** (≤5 s;
+  the relay hangs an unanswered knock up after `authMs`, which surfaces as
+  EOF), then grants the full window back. Initial credits are ordinary
+  credits — the grant-per-1-MiB-consumed rule is unchanged — and flow both
+  ways, because the joiner also writes protocol frames (accept/decline/
+  done/cancel).
+
+Decision 5's pseudo-IP range lands in 241.0.0.0/8 (first octet exactly 241,
+low 24 bits of the fingerprint) — disjoint from the phone pseudo range in
+240/4, so the shared decline-cooldown map never maps a tunnel peer onto a
+phone.

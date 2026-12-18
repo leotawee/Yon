@@ -5,6 +5,9 @@ interface Props {
   /** Applies the settings each command returns. */
   onPaired: (s: Settings) => void;
   onClose: () => void;
+  /** The relay in use runs tunnels (ADR-006); without it the new pairing
+   *  stays out of the send list and the sheet says so. */
+  tunnelSupported: boolean;
 }
 
 /** Show a pairing code ("this computer") or paste one from another desktop. */
@@ -17,7 +20,18 @@ type Mode = "pick" | "show" | "paste";
  * fingerprint. The pairing code carries the tunnel secret — treat it like
  * a password; the confirm code carries only an HMAC tag, safe to show.
  */
-export default function PairComputerSheet({ onPaired, onClose }: Props) {
+/** Shown when the relay in use can't serve tunnels: the pairing works, but
+ *  the send list stays computer-free until the operator enables them. */
+function HintTunnelsOff() {
+  return (
+    <p className="hint bad">
+      Tunnels need a relay with tunnels enabled (YON_TUNNEL=1) — self-host or ask the operator.
+      This pairing stays out of the send list until then.
+    </p>
+  );
+}
+
+export default function PairComputerSheet({ onPaired, onClose, tunnelSupported }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<Mode>("pick");
   const [pairing, setPairing] = useState<ComputerPairing | null>(null);
@@ -114,6 +128,7 @@ export default function PairComputerSheet({ onPaired, onClose }: Props) {
             ✓
           </span>
           <h2 id="pair-computer-title">Paired</h2>
+          {!tunnelSupported && <HintTunnelsOff />}
           <p className="hint">
             Paste the confirm code on {peerName === "" ? "the other computer" : peerName} to finish.
             Until then the pairing isn't complete.
@@ -137,6 +152,7 @@ export default function PairComputerSheet({ onPaired, onClose }: Props) {
             ✓
           </span>
           <h2 id="pair-computer-title">Paired</h2>
+          {!tunnelSupported && <HintTunnelsOff />}
           <p className="hint">
             {peerName} can now reach this computer through the relay. It appears here and on the
             other computer.

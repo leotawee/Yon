@@ -30,8 +30,8 @@ function client(url: string) {
     closed = e.code;
     waiting?.();
   };
-  const until = async (ok: () => boolean) => {
-    const deadline = Date.now() + 3000;
+  const until = async (ok: () => boolean, ms = 3000) => {
+    const deadline = Date.now() + ms;
     while (!ok()) {
       if (Date.now() > deadline) throw new Error("timed out");
       await new Promise<void>((r) => {
@@ -44,15 +44,19 @@ function client(url: string) {
     ws,
     opened: () => new Promise<void>((r, j) => ((ws.onopen = () => r()), (ws.onerror = () => j(new Error("error"))))),
     next: async () => (await until(() => inbox.length > 0), inbox.shift()!),
-    closedWith: async () => (await until(() => closed !== null), closed),
+    // `ms`: a client still draining a big local send queue learns of its
+    // close late (the flood test) — give that case room.
+    closedWith: async (ms = 3000) => (await until(() => closed !== null, ms), closed),
+    closed: () => closed,
   };
 }
 
-async function computer(base: string, secret = SECRET) {
+async function computer(base: string, secret = SECRET, keepCaps = false) {
   const c = client(`${base}/computer`);
   await c.opened();
   c.ws.send(secret);
   expect(await c.next()).toBe(roomOf(secret)); // confirmation
+  if (!keepCaps) await c.next(); // caps tunnels=… — consumed unless asserted
   return c;
 }
 
@@ -208,11 +212,98 @@ async function dial(base: string, nonce = NONCE) {
 const tunnelFetch = (base: string, nonce = NONCE) =>
   fetch(`${base.replace("ws", "http")}/tunnel/${T_ROOM}/${nonce}`);
 
-test("tunnels are off unless enabled", async () => {
+test("tunnels off: /tunnel answers 501 instead of a lying offline", async () => {
   const base = start();
   await computer(base);
-  expect((await tunnelFetch(base)).status).toBe(404);
+  expect((await tunnelFetch(base)).status).toBe(501);
 });
+
+test("computers learn tunnel capability on connect", async () => {
+  const off = await computer(start(), SECRET, true);
+  expect(await off.next()).toBe("caps tunnels=0");
+  const on = await computer(start({ tunnels: true }), SECRET, true);
+  expect(await on.next()).toBe("caps tunnels=1");
+});
+
+const MIB = 1 << 20;
+
+test("a well-behaved slow receiver may fill its whole window uncut", async () => {
+  const base = start({ tunnels: true });
+  const c = await registering(base);
+  const s = await knock(base, NONCE, c);
+  const d = await dial(base);
+
+  // ~9 MiB — inside the desktops' 8 MiB credit window plus the relay's 10 MiB
+  // ceiling — pushed while the receiver reads nothing: the credit window, not
+  // the relay's serve-level cap, is the flow-control bound (ADR-006 Decision
+  // 5). No close may happen; the transfer proceeds once the receiver reads.
+  const frame = new Uint8Array(MIB);
+  for (let i = 0; i < 9; i++) s.ws.send(frame);
+  await new Promise((r) => setTimeout(r, 400));
+  expect(s.closed()).toBeNull();
+  for (let i = 0; i < 9; i++) {
+    const f = (await d.next()) as Uint8Array;
+    expect(f.length).toBe(MIB);
+  }
+  expect(s.closed()).toBeNull();
+  expect(d.closed()).toBeNull();
+  s.ws.close();
+  d.ws.close();
+});
+
+test("a relay-wide cap refuses new tunnels and spares running ones", async () => {
+  const base = start({ tunnels: true, maxTunnels: 2 });
+  const c = await registering(base);
+
+  // Two live tunnels fill the cap; a third knock can't even upgrade.
+  const s1 = await knock(base, "aa".repeat(8), c);
+  const d1 = await dial(base, "aa".repeat(8));
+  const s2 = await knock(base, "bb".repeat(8), c);
+  const d2 = await dial(base, "bb".repeat(8));
+  expect((await tunnelFetch(base, "cc".repeat(8))).status).toBe(503);
+
+  // Capacity refusal must not disturb the running tunnels.
+  s1.ws.send(bytes(7));
+  expect([...((await d1.next()) as Uint8Array)]).toEqual([7]);
+  s2.ws.send(bytes(8));
+  expect([...((await d2.next()) as Uint8Array)]).toEqual([8]);
+
+  // Tearing one down frees its slot: half-open knock and joined pair both
+  // count, and a fresh knock fits again.
+  s1.ws.close();
+  expect(await d1.closedWith()).not.toBeNull();
+  const s3 = await knock(base, "cc".repeat(8), c);
+  const d3 = await dial(base, "cc".repeat(8));
+  s3.ws.send(bytes(9));
+  expect([...((await d3.next()) as Uint8Array)]).toEqual([9]);
+  s3.ws.close();
+  d2.ws.close();
+  d3.ws.close();
+});
+
+test("when one end hangs up the other learns it", async () => {
+  const base = start({ tunnels: true });
+  const c = await registering(base);
+  const s = await knock(base, NONCE, c);
+  const d = await dial(base);
+
+  // Decision 5: cancel and "sender gone" detection ride close propagation —
+  // the far end must observe a close, promptly, whatever code the platform
+  // delivers (Bun's ServerWebSocket.close() here does not always carry the
+  // peerGone code to the peer's client; the desktop treats any close as end
+  // of stream).
+  s.ws.close();
+  expect(await d.closedWith()).not.toBeNull();
+  d.ws.close();
+  expect(await s.closedWith()).not.toBeNull();
+});
+
+// NOTE (2026-12-19): a loopback "flood past backpressureLimit" test is not
+// possible with Bun clients — their sockets drain into kernel/client buffers
+// eagerly, so the relay's outgoing buffer never crosses the 10 MiB ceiling
+// (verified: 24 MiB pushed, no cut, everything buffered in the client). The
+// ceiling is a production safety net for non-loopback stalls; on loopback
+// the bound that holds is the credit window (the test above).
 
 test("a knock without registration answers like an offline computer", async () => {
   const base = start({ tunnels: true });
@@ -285,6 +376,20 @@ test("half-open tunnels are capped and expire", async () => {
   await knock(base, "bb".repeat(8), c);
   expect((await tunnelFetch(base, "cc".repeat(8))).status).toBe(503);
   expect(await a.closedWith()).toBe(CLOSE.badAuth); // nobody dialed in time
+});
+
+test("relay-wide tunnel capacity refuses new knocks, running tunnels keep flowing", async () => {
+  const base = start({ tunnels: true, maxTunnels: 1 });
+  const c = await registering(base);
+  const a = await knock(base, "aa".repeat(8), c);
+  const d = await dial(base, "aa".repeat(8));
+  // One joined pair (1) fills a cap of 1; the next knock is refused 503.
+  expect((await tunnelFetch(base, "bb".repeat(8))).status).toBe(503);
+  // The refusal must not disturb the joined pair.
+  a.ws.send(bytes(5));
+  expect([...((await d.next()) as Uint8Array)]).toEqual([5]);
+  d.ws.close();
+  await a.closedWith();
 });
 
 test("a dial with the wrong secret is refused and the knock expires", async () => {

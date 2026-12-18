@@ -66,6 +66,10 @@ pub struct AppState {
     /// Bumped when the paired computers changed: the relay session
     /// re-registers its tunnel rooms without a reconnect (ADR-006).
     tunnel_bump: tokio::sync::watch::Sender<()>,
+    /// The relay's latest `caps tunnels=` answer (ADR-006). Reset to false
+    /// whenever a new session starts and refreshed from its confirm frame,
+    /// so an unknown capability reads as unsupported.
+    tunnel_caps: tokio::sync::watch::Sender<bool>,
     /// The pending-pairing expiry loop is running. Changed only while the
     /// settings lock is held, so a new pending pairing can't be missed.
     expiry_running: AtomicBool,
@@ -119,6 +123,9 @@ pub struct SettingsDto {
     computers: Vec<ComputerDto>,
     /// True while a pairing code for another desktop is showing.
     pairing_computer: bool,
+    /// The relay in use runs tunnels (ADR-006): paired computers may join
+    /// the send list. Unknown/unsupported → false.
+    tunnel_supported: bool,
 }
 
 /// May this peer reach the accept flow at all? LAN peers already passed
@@ -589,6 +596,7 @@ pub fn setup(app: &AppHandle) -> Result<AppState, String> {
         remote_task: Mutex::new(None),
         remote_status: Arc::new(Mutex::new(None)),
         tunnel_bump: tokio::sync::watch::channel(()).0,
+        tunnel_caps: tokio::sync::watch::channel(false).0,
         expiry_running: AtomicBool::new(false),
         update: Mutex::new(None),
         updating: AtomicBool::new(false),
@@ -710,6 +718,25 @@ impl AppState {
         let _ = self.tunnel_bump.send(());
     }
 
+    /// Tunnels to paired computers can actually run: "Reach from anywhere"
+    /// is on, a paired computer targets the effective relay, and that relay
+    /// answered `caps tunnels=1`. Unknown capability reads as unsupported —
+    /// the UI never offers a send target that cannot receive.
+    fn tunnel_supported(&self) -> bool {
+        let caps = *self.tunnel_caps.subscribe().borrow();
+        if !caps {
+            return false;
+        }
+        let s = self.settings.lock().expect("lock");
+        s.remote && {
+            let url = settings::effective_relay(&s);
+            url.is_some()
+                && s.computers
+                    .iter()
+                    .any(|c| !c.relay.is_empty() && Some(&c.relay) == url.as_ref())
+        }
+    }
+
     /// Run the relay connection only while it's on, configured, and there is
     /// something to serve — paired phones, or paired computers whose relay
     /// matches (their tunnel rooms register here, ADR-006); restart it when
@@ -742,6 +769,10 @@ impl AppState {
         };
         let (app, status) = (self.app.clone(), self.remote_status.clone());
         let (secrets_app, text_app) = (app.clone(), app.clone());
+        // A fresh session starts blind: the capability frame refreshes the
+        // answer on every connect, and a relay switch must not inherit the
+        // previous relay's caps.
+        let _ = self.tunnel_caps.send(false);
         let handle = tauri::async_runtime::spawn(remote::run(
             self.link.clone(),
             url.clone(),
@@ -777,9 +808,16 @@ impl AppState {
                         let s = state.settings.lock().expect("lock");
                         (s.computers.clone(), state.receiver.clone())
                     };
-                    tunnel::handle_relay_text(text, &computers, &receiver, tunnel::global_nonces());
+                    tunnel::handle_relay_text(
+                        text,
+                        &computers,
+                        &receiver,
+                        tunnel::global_nonces(),
+                        &state.tunnel_caps,
+                    );
                 }),
                 bump: self.tunnel_bump.subscribe(),
+                caps: self.tunnel_caps.clone(),
             },
         ));
         *task = Some((handle, url));
@@ -944,6 +982,7 @@ impl AppState {
             default_relay: settings::default_relay(),
             effective_relay: effective,
             remote_status: self.remote_status.lock().expect("lock").clone(),
+            tunnel_supported: self.tunnel_supported(),
         }
     }
 

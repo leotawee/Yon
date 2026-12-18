@@ -103,11 +103,15 @@ pub struct TunnelHooks {
     /// Tunnel secrets (hex) to register on this relay with `reg <T>`;
     /// re-read on every connect so reconnects pick up current pairs.
     pub secrets: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
-    /// Called for every text frame after the room confirmation — the only
-    /// text a relay sends a computer is a tunnel nudge.
+    /// Called for every text frame after the room confirmation — a relay
+    /// sends a computer tunnel nudges and the capability frame.
     pub on_text: Arc<dyn Fn(&str) + Send + Sync>,
     /// The paired computers changed: re-register the room list now.
     pub bump: tokio::sync::watch::Receiver<()>,
+    /// Where the relay's `caps tunnels=` frame lands (the app state keeps
+    /// the authoritative sender; this clone is what the session's text hook
+    /// writes into).
+    pub caps: tokio::sync::watch::Sender<bool>,
 }
 
 impl TunnelHooks {
@@ -118,6 +122,7 @@ impl TunnelHooks {
             secrets: Arc::new(Vec::new),
             on_text: Arc::new(|_| {}),
             bump: rx,
+            caps: tokio::sync::watch::channel(false).0,
         }
     }
 }

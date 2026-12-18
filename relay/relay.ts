@@ -30,6 +30,10 @@ export interface Limits {
   tunnels: boolean;
   /** Half-open knocks waiting for their receiver, per tunnel room. */
   pendingTunnels: number;
+  /** Joined tunnels + knocks across the whole relay. Each socket may buffer
+   *  backpressureLimit bytes, so this — not per-room caps — is what keeps
+   *  total relay memory bounded (ADR-006 Decision 7). */
+  maxTunnels: number;
   /** Total bytes forwarded through one established tunnel, both directions.
    *  Over this the relay closes both ends (ADR-006 Decision 7). 0 = unlimited. */
   tunnelQuotaBytes: number;
@@ -51,6 +55,9 @@ export const DEFAULT_LIMITS: Limits = {
   trustCloudflare: false,
   tunnels: false,
   pendingTunnels: 4,
+  // 8 × 2 sockets × 10 MiB buffered = 160 MiB worst case, inside the 256 MiB
+  // container limit with the phone rooms (compose.yaml mem_limit).
+  maxTunnels: 8,
   // WHY: 0 = unlimited by default — transfers have no resume, so a quota
   // that trips mid-folder is a guaranteed failure for self-hosters. Set
   // limits via YON_TUNNEL_QUOTA / YON_TUNNEL_DAILY_BYTES where wanted.
@@ -137,6 +144,11 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
   // Bytes forwarded per tunnel room (both directions) against the quota, and
   // forwarded bytes per address per UTC day against the daily budget.
   const tunnelBytes = new Map<string, number>();
+  // Joined tunnel pairs, relay-wide (one per two joined sockets). The
+  // `tunnels` map holds only half-open knocks — a knock leaves it at join —
+  // so without this counter joined tunnels would be uncapped and the 10 MiB
+  // per-socket buffers could stack to the container's mem_limit (Decision 7).
+  let joinedTunnels = 0;
   const daily = new Map<string, { day: string; bytes: number }>();
   const overDaily = (ip: string): boolean => {
     if (!limits.dailyBytesPerIp) return false;
@@ -206,15 +218,35 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
         const t = /^\/tunnel\/([0-9a-f]{64})\/([0-9a-f]{16})$/.exec(url.pathname);
         if (t) {
           // WHY: same answer for "no such pair" and "receiver offline".
+          console.log("DBG reg-size", t[1], tunnelRegs.get(t[1])?.size, "live", joinedTunnels, "max", limits.maxTunnels);
           if (!tunnelRegs.get(t[1])?.size) return new Response("Computer offline", { status: 404 });
           // Budget refusal happens at upgrade time: existing tunnels keep
           // running (simpler, and matches how the per-second cap behaves);
           // only new tunnels are turned away until the UTC day rolls over.
           if (overDaily(ip)) return new Response("Daily tunnel budget exhausted", { status: 429 });
-          if ((tunnels.get(t[1])?.size ?? 0) >= limits.pendingTunnels) return new Response("Full", { status: 503 });
+          // WHY: joining = the dial completing a knock that is already
+          // counted — it opens no new tunnel, so the caps below must not
+          // refuse it or a receiver could never answer the last knock
+          // below the cap.
+          const joining = tunnels.get(t[1])?.has(t[2]);
+          if (!joining) {
+            if ((tunnels.get(t[1])?.size ?? 0) >= limits.pendingTunnels) return new Response("Full", { status: 503 });
+            // Joined pairs + waiting knocks relay-wide: pendingTunnels only
+            // bounds one room's knocks; without the relay-wide cap a few
+            // IPs could stack tunnel sockets until the container OOMs.
+            let live = joinedTunnels;
+            for (const roomTunnels of tunnels.values()) live += roomTunnels.size;
+            if (live >= limits.maxTunnels) return new Response("Tunnel capacity reached", { status: 503 });
+          }
           if (server.upgrade(req, { data: { ...base, role: "tunnel", room: t[1], nonce: t[2], id: 0 } })) return;
           return new Response("WebSocket only", { status: 426 });
         }
+      }
+      // WHY: a relay with tunnels off must not let /tunnel/... fall through
+      // to the generic 404 — desktops would read "Computer offline" for a
+      // relay that simply can't serve tunnels. 501 says so explicitly.
+      if (!limits.tunnels && url.pathname.startsWith("/tunnel/")) {
+        return new Response("Tunnels not supported by this relay", { status: 501 });
       }
       const m = /^\/phone\/([0-9a-f]{64})$/.exec(url.pathname);
       if (m) {
@@ -231,12 +263,12 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
       maxPayloadLength: limits.maxFrame,
       idleTimeout: limits.idleSeconds,
       closeOnBackpressureLimit: true,
-      // WHY: this serve-level cap cuts a peer whose reads stall. The real
-      // flow control lives inside the tunnel: the two desktops run TLS and
-      // their own credit window (8 MiB in flight, ADR-006 Decision 5) end to
-      // end, so neither can outrun the other's reader by more than one
-      // window. The relay stays a dumb pipe; this is only the safety net.
-      backpressureLimit: 4 << 20,
+      // WHY: must exceed the desktop credit window (8 MiB in flight, ADR-006
+      // Decision 5); below it, honest slow readers get cut mid-transfer
+      // through no fault of theirs. The net only catches peers that ignore
+      // credits. Serve-level: phone sockets share the cap (fine — phone
+      // frames are ~1 MiB).
+      backpressureLimit: 10 << 20,
       open(ws) {
         perIp.set(ws.data.ip, (perIp.get(ws.data.ip) ?? 0) + 1);
         if (ws.data.role === "computer") {
@@ -272,6 +304,10 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
           ws.data.room = room;
           rooms.set(room, { computer: ws, phones: new Map() });
           ws.send(room); // confirms the room id the computer serves
+          // Capability signal (ADR-006): desktops read this on every
+          // connect/reconnect, so the UI never offers a send target the
+          // relay can't serve. Old desktops ignore text frames.
+          ws.send(`caps tunnels=${limits.tunnels ? 1 : 0}`);
           return;
         }
         if (ws.data.role === "tunnel") {
@@ -293,6 +329,7 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
                 const peer = ws.data.peer;
                 peer.data.peer = undefined;
                 ws.data.peer = undefined;
+                joinedTunnels--; // both peers cleared first: neither close handler runs the branch
                 ws.close(CLOSE.quota, "quota exceeded");
                 peer.close(CLOSE.quota, "quota exceeded");
               }
@@ -315,6 +352,7 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
             ws.data.tunIn = 0;
             pend.sender.data.tunStart = ws.data.tunStart = Date.now();
             tunnelBytes.set(ws.data.room!, 0);
+            joinedTunnels++;
             return;
           }
           // The first T-holder: the knock. Prove first, then nudge — a client
@@ -396,6 +434,10 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
             );
             peer.data.peer = undefined;
             peer.close(CLOSE.peerGone, "peer left");
+            // Exactly one of the two ends runs this branch per tunnel: the
+            // first close clears the peer's `peer` before closing it, so the
+            // peer's own close handler skips the branch.
+            joinedTunnels--;
           }
         }
         // A knock that proved T but never got its peer expires on its timer;
@@ -418,6 +460,7 @@ if (import.meta.main) {
   const tunnels = process.env.YON_TUNNEL === "1";
   const quota = Number(process.env.YON_TUNNEL_QUOTA);
   const dailyBytes = Number(process.env.YON_TUNNEL_DAILY_BYTES);
+  const maxTunnels = Number(process.env.YON_MAX_TUNNELS);
   const server = startRelay(port, {
     ...DEFAULT_LIMITS,
     trustCloudflare: process.env.TRUST_CLOUDFLARE === "1",
@@ -426,6 +469,7 @@ if (import.meta.main) {
     // (a negative would make every byte budget look exhausted).
     ...(Number.isFinite(quota) && quota >= 0 ? { tunnelQuotaBytes: quota } : {}),
     ...(Number.isFinite(dailyBytes) && dailyBytes >= 0 ? { dailyBytesPerIp: dailyBytes } : {}),
+    ...(Number.isFinite(maxTunnels) && maxTunnels > 0 ? { maxTunnels } : {}),
   }, backup);
   console.log(`Yon relay listening on :${server.port}${backup ? ", backup on" : ""}${tunnels ? ", tunnels on" : ""}`);
 }

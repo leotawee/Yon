@@ -34,6 +34,9 @@ const stubState: AppState = {
     default_relay: "wss://relay.example.com",
     effective_relay: "wss://relay.example.com",
     remote_status: { state: "connected" },
+    // Dev shows the unsupported state: paired computers stay out of the
+    // send list, so the stub exercises the hint paths.
+    tunnel_supported: false,
   },
   devices: [
     {

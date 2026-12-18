@@ -2,6 +2,19 @@
 
 Known problems are in red boxes, with the version that fixes them and what to do if you're affected.
 
+## 0.2.10 — 2026-12-19
+
+### New
+
+- **Send between your computers, even across networks.** Pair two computers (Settings → **Paired computers**) and they can send folders and files to each other over the internet, through the Yon relay. Everything runs over the same mutual-TLS connection as on your Wi-Fi — the relay only forwards encrypted bytes and can't read, change, or start anything. A pairing only lets the other computer *ask*; the accept dialog still decides.
+- **The pair code is a password.** Pairing works by pasting a one-time code from one computer to the other (and confirming with a second code). Anyone who gets the first code can pair with that computer until you forget them — don't screenshot it.
+
+### Known problems
+
+> [!WARNING]
+> **Tunnels need a relay that has them turned on.** At release, the built-in relay has desktop tunnels **off**, so cross-network sends between paired computers won't connect — pair and LAN transfers still work on the same Wi-Fi. To use tunnels today, run your own relay (`YON_TUNNEL=1` on the [relay](relay/) — set `YON_TUNNEL_QUOTA` / `YON_TUNNEL_DAILY_BYTES` / `YON_MAX_TUNNELS` if you want byte or capacity limits; transfers have no resume). Yon can tell when the relay in use doesn't support tunnels: paired computers stay out of the send list and Settings says what's missing.
+> **Computers on the same Wi-Fi may stop seeing each other after an update.** (unchanged from 0.2.9) If a device that worked before an update no longer appears (your phone through Reach from anywhere still works), check the OS local-network permission for Yon and quit-and-reopen: **System Settings → Privacy & Security → Local Network** on the Mac, or **Firewall & network protection → Allow an app through firewall** on Windows. If the toggle is already on, turn it off and back on, or reset it with `tccutil reset LocalNetwork io.github.vactuzx-dot.yon` in Terminal and reopen Yon.
+
 ## 0.2.9 — 2026-12-06
 
 ### Fixed

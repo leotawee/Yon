@@ -39,6 +39,9 @@ export interface Settings {
   /** Relay in use when Reach from anywhere is on: override, else built-in. */
   effective_relay: string | null;
   remote_status: RemoteStatus | null;
+  /** The relay in use runs tunnels (ADR-006): paired computers may join
+   *  the send list. Unknown or unsupported relay → false. */
+  tunnel_supported: boolean;
 }
 
 /** home_only: remote is on but this phone's link isn't through the current relay. */
@@ -252,10 +255,9 @@ export function on<K extends keyof Events>(
   return listen<Events[K]>(event, (e) => handler(e.payload));
 }
 
-/** Computers found nearby plus paired phones (sent to over Yon Link).
- *  WHY: paired computers (ADR-006) join this list only when the tunnel
- *  bridge ships (step 4) — until then every send to one would fail, and
- *  the UI must not show a target that can't receive. */
+/** Computers found nearby plus paired phones, plus paired computers — the
+ *  latter only when the relay in use actually runs tunnels (ADR-006): the
+ *  UI must not show a send target that cannot receive. */
 export function allDevices(state: AppState): Device[] {
   const phones: Device[] = state.settings.phones.filter((p) => !p.pending).map((p) => ({
     id: `phone:${p.id}`,
@@ -267,7 +269,19 @@ export function allDevices(state: AppState): Device[] {
     short_fingerprint: "",
     online: state.online_phones.includes(p.id),
   }));
-  return [...state.devices, ...phones];
+  const computers: Device[] = state.settings.tunnel_supported
+    ? state.settings.computers.map((c) => ({
+        id: c.id,
+        name: c.name,
+        os: "computer",
+        app: "",
+        compatible: true,
+        folders: true,
+        short_fingerprint: c.short,
+        online: false,
+      }))
+    : [];
+  return [...state.devices, ...phones, ...computers];
 }
 
 export function errorText(e: unknown): string {

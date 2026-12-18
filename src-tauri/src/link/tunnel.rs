@@ -84,6 +84,7 @@ const CLOSE_QUOTA: u16 = 4010;
 const QUOTA_MSG: &str = "The relay's tunnel size limit stopped this transfer (self-host a relay or ask the operator to raise the quota)";
 const BUDGET_MSG: &str = "The relay's daily tunnel budget is exhausted. Try again later or self-host a relay.";
 const OFFLINE_MSG: &str = "The other computer isn't reachable through the relay right now";
+const UNSUPPORTED_MSG: &str = "This relay doesn't support tunnels. Ask its operator to enable YON_TUNNEL, or self-host a relay.";
 
 /// One tunnel frame: data bytes, or a credit granting `Credit` further bytes.
 enum Kind<'a> {
@@ -204,6 +205,18 @@ fn parse_nudge(text: &str) -> Option<(String, String)> {
         .then(|| (room.to_ascii_lowercase(), nonce.to_ascii_lowercase()))
 }
 
+/// `caps tunnels=1|0` — the relay's capability frame, sent right after the
+/// room confirmation so desktops know whether this relay can serve tunnels
+/// at all (one without YON_TUNNEL answers 501 to every knock).
+pub fn parse_caps(text: &str) -> Option<bool> {
+    let enabled = text.strip_prefix("caps tunnels=")?;
+    match enabled {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
 /// Tunnel peers have no IP. Each paired computer gets its own address in
 /// 241.0.0.0/8 (reserved, never on a LAN) from the low 24 bits of its
 /// fingerprint — the same trick as the phone pseudo range (240/4,
@@ -259,8 +272,8 @@ enum Out {
 /// One end of a relay tunnel as a plain byte stream. Created by
 /// [`knock_and_stream`] (sender) or a nudge dial (receiver, via
 /// [`handle_relay_text`]); the transfer protocol's TLS handshake runs over
-/// it unchanged. The two WS halves are owned by background tasks that talk
-/// to the poll functions through bounded channels, so a stalled consumer
+/// it unchanged. One background task owns the whole WebSocket and talks to
+/// the poll functions through channels, so a stalled consumer
 /// back-pressures at the window instead of buffering without bound.
 pub struct TunnelStream {
     shared: Arc<Shared>,
@@ -277,15 +290,13 @@ pub struct TunnelStream {
     flush: Option<oneshot::Receiver<Result<(), String>>>,
     close: Option<oneshot::Receiver<Result<(), String>>>,
     closed: bool,
-    reader: tokio::task::JoinHandle<()>,
-    writer: tokio::task::JoinHandle<()>,
+    task: tokio::task::JoinHandle<()>,
 }
 
 impl TunnelStream {
     /// Takes over an authenticated WebSocket (T proven) and runs the tunnel
     /// framing over it.
-    fn open(ws: Ws) -> Self {
-        let (mut sink, mut stream) = ws.split();
+    fn open(mut ws: Ws) -> Self {
         let shared = Arc::new(Shared {
             buf: Mutex::new(ReadBuf {
                 chunks: VecDeque::new(),
@@ -301,121 +312,137 @@ impl TunnelStream {
         let (credit_tx, mut credit_rx) = mpsc::unbounded_channel();
         let read_signal = Arc::new(Notify::new());
 
-        let (r_shared, r_signal) = (shared.clone(), read_signal.clone());
-        let reader = tokio::spawn(async move {
+        // One task owns the whole WebSocket and drives both directions, so
+        // the send and receive halves of the TLS stream never race for the
+        // socket's wakers (a split tungstenite sink/stream proved lossy
+        // under concurrent bidirectional traffic).
+        let t_shared = shared.clone();
+        let t_signal = read_signal.clone();
+        let task = tokio::spawn(async move {
+            let mut ping = tokio::time::interval(PING_EVERY);
             loop {
-                let msg = match stream.next().await {
-                    Some(Ok(m)) => m,
-                    Some(Err(e)) => {
-                        *r_shared.err.lock().expect("lock") =
-                            Some(format!("tunnel closed: {e}"));
-                        break;
-                    }
-                    None => break,
-                };
-                match msg {
-                    Message::Binary(b) => {
-                        eprintln!("[tunnel-dbg] reader got {} bytes {:?}", b.len(), parse_frame(&b).map(|k| match k { Kind::Credit(n) => format!("credit {n}"), Kind::Data(_) => "data".into() }));
-                        match parse_frame(&b) {
-                            Some(Kind::Data(d)) => {
-                                let mut buf = r_shared.buf.lock().expect("lock");
-                                if buf.len + d.len() > READ_BUFFER_CAP {
-                                    drop(buf);
-                                    *r_shared.err.lock().expect("lock") = Some(
-                                        "tunnel peer ignored flow control".into(),
-                                    );
-                                    break;
-                                }
-                                buf.len += d.len();
-                                buf.chunks.push_back(d.to_vec());
-                                drop(buf);
-                                r_signal.notify_one();
-                            }
-                            Some(Kind::Credit(extra)) => {
-                                let mut w = r_shared.window.lock().expect("lock");
-                                w.left += extra as u64;
-                                if let Some(waker) = w.waker.take() {
-                                    waker.wake();
-                                }
-                            }
-                            None => {
-                                *r_shared.err.lock().expect("lock") =
-                                    Some("malformed tunnel frame".into());
+                // Inbound and outbound share one loop, so neither half of the
+                // TLS stream can starve the other for socket attention.
+                tokio::select! {
+                    out = out_rx.recv() => match out {
+                        Some(Out::Data(d)) => {
+                            if ws.send(Message::Binary(data_frame(&d).into()))
+                                .await
+                                .is_err()
+                            {
+                                *t_shared.err.lock().expect("lock") =
+                                    Some("tunnel closed".into());
                                 break;
                             }
                         }
-                        let mut buf = r_shared.buf.lock().expect("lock");
-                        let joined_before = buf.joined;
-                        buf.joined = true;
-                        drop(buf);
-                        if !joined_before {
-                            r_signal.notify_one();
-                        }
-                    }
-                    // Pings and pongs are transport-level; the only text a
-                    // tunnel socket ever carries is the T proof, which the
-                    // relay consumes before joining.
-                    Message::Close(frame) => {
-                        // The relay's tunnel-quota close (ADR-006 Decision 7)
-                        // is a reason, not just a broken pipe: surface it.
-                        if frame.is_some_and(|f| u16::from(f.code) == CLOSE_QUOTA) {
-                            *r_shared.err.lock().expect("lock") =
-                                Some(QUOTA_MSG.to_string());
-                        }
-                        break;
-                    }
-
-                    _ => {}
-                }
-            }
-            let mut buf = r_shared.buf.lock().expect("lock");
-            buf.eof = true;
-            drop(buf);
-            r_signal.notify_one();
-        });
-
-        let w_shared = shared.clone();
-        let writer = tokio::spawn(async move {
-            let mut ping = tokio::time::interval(PING_EVERY);
-            loop {
-                let msg = tokio::select! {
-                    out = out_rx.recv() => match out {
-                        Some(Out::Data(d)) => Message::Binary(data_frame(&d).into()),
-                        // WHY barriers: poll_flush must mean "every queued
-                        // byte is on the wire", so TLS records and the close
-                        // frame keep their order through the relay.
+                        // WHY barriers: poll_flush must mean "every queued byte
+                        // is on the wire", so TLS records and the close frame
+                        // keep their order through the relay.
                         Some(Out::Flush(ack)) => {
-                            let _ = ack.send(sink.flush().await.map_err(|e| e.to_string()));
-                            continue;
+                            let _ = ack.send(ws.flush().await.map_err(|e| e.to_string()));
                         }
                         Some(Out::Close(ack)) => {
-                            eprintln!("[tunnel-dbg] writer closing");
-                            let _ = ack.send(
-                                sink.send(Message::Close(None))
-                                    .await
-                                    .map_err(|e| e.to_string()),
-                            );
+                            let _ = ack.send(ws.close(None).await.map_err(|e| e.to_string()));
                             break;
                         }
                         None => break,
                     },
                     extra = credit_rx.recv() => match extra {
-                        Some(n) => Message::Binary(credit_frame(n).into()),
+                        Some(n) => {
+                            if ws.send(Message::Binary(credit_frame(n).into()))
+                                .await
+                                .is_err()
+                            {
+                                *t_shared.err.lock().expect("lock") =
+                                    Some("tunnel closed".into());
+                                break;
+                            }
+                        }
                         None => break,
                     },
                     // Keep-alives independent of the TLS reader (ADR-006):
                     // the peer's "sender gone" detection must not trip while
                     // a dialog waits or a big file is hashed.
-                    _ = ping.tick() => Message::Ping(Vec::new().into()),
-                };
-                eprintln!("[tunnel-dbg] writer sending {:?}", match &msg { Message::Binary(b) => format!("bin {}B [{}]", b.len(), b[0]), Message::Ping(_) => "ping".into(), Message::Close(_) => "close".into(), _ => "other".into() });
-                if sink.send(msg).await.is_err() {
-                    eprintln!("[tunnel-dbg] writer sink.send FAILED");
-                    *w_shared.err.lock().expect("lock") = Some("tunnel closed".into());
-                    break;
+                    _ = ping.tick() => {
+                        if ws.send(Message::Ping(Vec::new().into())).await.is_err() {
+                            *t_shared.err.lock().expect("lock") =
+                                Some("tunnel closed".into());
+                            break;
+                        }
+                    }
+                    inbound = ws.next() => match inbound {
+                        // ANY inbound frame proves the relay joined the two
+                        // ends (the joiner's first act is granting the window)
+                        // and tells the knocker's wait (see `joined`). Outbound
+                        // sends must never mark it: the knocker's own ping or
+                        // credit would release its wait before the peer dialled,
+                        // and its ClientHello would race the relay's
+                        // binary-before-join close.
+                        Some(Ok(Message::Binary(b))) => {
+                            let mut jbuf = t_shared.buf.lock().expect("lock");
+                            let joined_before = jbuf.joined;
+                            jbuf.joined = true;
+                            drop(jbuf);
+                            if !joined_before {
+                                t_signal.notify_one();
+                            }
+                            match parse_frame(&b) {
+                                Some(Kind::Data(d)) => {
+                                    let mut buf = t_shared.buf.lock().expect("lock");
+                                    if buf.len + d.len() > READ_BUFFER_CAP {
+                                        drop(buf);
+                                        *t_shared.err.lock().expect("lock") = Some(
+                                            "tunnel peer ignored flow control".into(),
+                                        );
+                                        break;
+                                    }
+                                    buf.len += d.len();
+                                    buf.chunks.push_back(d.to_vec());
+                                    drop(buf);
+                                    t_signal.notify_one();
+                                }
+                                Some(Kind::Credit(extra)) => {
+                                    let mut w = t_shared.window.lock().expect("lock");
+                                    w.left += extra as u64;
+                                    if let Some(waker) = w.waker.take() {
+                                        waker.wake();
+                                    }
+                                }
+                                None => {
+                                    *t_shared.err.lock().expect("lock") =
+                                        Some("malformed tunnel frame".into());
+                                    break;
+                                }
+                            }
+                        }
+                        // Pings and pongs are transport-level; the only text a
+                        // tunnel socket ever carries is the T proof, which the
+                        // relay consumes before joining.
+                        Some(Ok(Message::Close(frame))) => {
+                            // The relay's tunnel-quota close (ADR-006 Decision
+                            // 7) is a reason, not just a broken pipe.
+                            if frame.is_some_and(|f| u16::from(f.code) == CLOSE_QUOTA) {
+                                *t_shared.err.lock().expect("lock") =
+                                    Some(QUOTA_MSG.to_string());
+                            }
+                            break;
+                        }
+                        Some(Ok(_)) => {}
+                        Some(Err(e)) => {
+                            *t_shared.err.lock().expect("lock") =
+                                Some(format!("tunnel closed: {e}"));
+                            break;
+                        }
+                        None => break,
+                    },
                 }
             }
+            let mut buf = t_shared.buf.lock().expect("lock");
+            buf.eof = true;
+            drop(buf);
+            t_signal.notify_one();
         });
+
 
         Self {
             shared,
@@ -425,8 +452,7 @@ impl TunnelStream {
             flush: None,
             close: None,
             closed: false,
-            reader,
-            writer,
+            task,
         }
     }
 
@@ -470,8 +496,7 @@ impl Drop for TunnelStream {
         // Drop mid-flight is a cancel, and an abrupt socket close matches
         // the LAN path's RST: the relay turns it into a peer-gone close for
         // the far end, which the peer reads as end of stream.
-        self.reader.abort();
-        self.writer.abort();
+        self.task.abort();
     }
 }
 
@@ -486,9 +511,7 @@ impl AsyncRead for TunnelStream {
             if let Some(e) = this.shared.err.lock().expect("lock").clone() {
                 return Poll::Ready(Err(io::Error::new(io::ErrorKind::ConnectionReset, e)));
             }
-            eprintln!("[tunnel-dbg] poll_read entry avail={}", this.shared.buf.lock().expect("lock").len);
             let mut grant = None;
-            let mut n_dbg = 0usize;
             let drained = {
                 let mut b = this.shared.buf.lock().expect("lock");
                 let mut n = 0usize;
@@ -504,7 +527,6 @@ impl AsyncRead for TunnelStream {
                     }
                     n += take;
                 }
-                n_dbg = n;
                 if n > 0 {
                     b.len -= n;
                     grant = b.credits.consumed(n);
@@ -517,11 +539,10 @@ impl AsyncRead for TunnelStream {
                 let _ = this.credits.send(extra);
             }
             if drained {
-                eprintln!("[tunnel-dbg] poll_read gave n={} avail_after={} first={:02x?}", n_dbg, this.shared.buf.lock().expect("lock").len, buf.filled().iter().take(6).collect::<Vec<_>>());
                 return Poll::Ready(Ok(()));
             }
             match pin!(this.read_signal.notified()).poll(cx) {
-                Poll::Ready(()) => { eprintln!("[tunnel-dbg] poll_read woke"); continue; }
+                Poll::Ready(()) => continue,
                 Poll::Pending => return Poll::Pending,
             }
         }
@@ -539,7 +560,6 @@ impl AsyncWrite for TunnelStream {
             return Poll::Ready(Err(io::Error::new(io::ErrorKind::ConnectionReset, e)));
         }
         let n = {
-        eprintln!("[tunnel-dbg] poll_write left={} want={}", this.shared.window.lock().expect("lock").left, buf.len());
             let mut w = this.shared.window.lock().expect("lock");
             if w.left == 0 {
                 // Paced by the peer's credits: stay under its window.
@@ -551,7 +571,6 @@ impl AsyncWrite for TunnelStream {
             n
         };
         if this.out.send(Out::Data(buf[..n].to_vec())).is_err() {
-            eprintln!("[tunnel-dbg] poll_write out.send FAILED (writer dead)");
             // The writer task is gone; it set the shared error unless we
             // are mid-drop — either way, surface the break.
             *this.shared.err.lock().expect("lock") =
@@ -561,7 +580,6 @@ impl AsyncWrite for TunnelStream {
                 "tunnel closed",
             )));
         }
-        eprintln!("[tunnel-dbg] poll_write returning n={n}");
         Poll::Ready(Ok(n))
     }
 
@@ -663,6 +681,7 @@ async fn dial_tunnel(
     // Relay refusals read as reasons, not HTTP/close codes (Decision 7).
     let mut ws = match connect_at(relay, &format!("/tunnel/{room}/{nonce}")).await {
         Ok(ws) => ws,
+        Err(e) if e.contains("501") => return Err(UNSUPPORTED_MSG.into()),
         Err(e) if e.contains("429") => return Err(BUDGET_MSG.into()),
         Err(e) if e.contains("404") => return Err(OFFLINE_MSG.into()),
         Err(e) => return Err(e),
@@ -718,7 +737,14 @@ pub fn handle_relay_text(
     computers: &[PairedComputer],
     receiver: &Arc<Receiver>,
     nonces: &NonceRegistry,
+    caps: &tokio::sync::watch::Sender<bool>,
 ) {
+    // The capability frame rides the same socket as nudges and refreshes on
+    // every (re)connect; the UI reads the current value, never a stream.
+    if let Some(supported) = parse_caps(text) {
+        let _ = caps.send(supported);
+        return;
+    }
     let Some((room, nonce)) = parse_nudge(text) else {
         return;
     };
