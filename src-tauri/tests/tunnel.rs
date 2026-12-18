@@ -192,12 +192,15 @@ async fn tunnel_socket(
                     let qtx2 = qtx.clone();
                     tokio::spawn(async move {
                         tokio::time::sleep(relay2.knock_expiry).await;
-                        let still = relay2
+                        // The real relay deletes the knock when it expires;
+                        // leaving it would let a later knock with the same
+                        // nonce join this dead socket instead of filing fresh.
+                        let expired = relay2
                             .knocks
                             .lock()
                             .unwrap()
-                            .contains_key(&(room2, nonce2));
-                        if still {
+                            .remove(&(room2, nonce2));
+                        if expired.is_some() {
                             let _ = qtx2.send(Message::Close(None));
                         }
                     });
@@ -323,19 +326,27 @@ async fn start_relay() -> (std::net::SocketAddr, Arc<Relay>) {
 
 // ---------- the tests ----------
 
-/// IGNORED for now: the fake-relay harness stalls — the receiver's first
-/// outbound frame after the TLS ClientHello never reaches the relay (3 of
-/// 4 frames forward, then everything parks until both handshake timeouts
-/// fire), and neither the split nor the single-task TunnelStream design
-/// changes it. Same code paths are unit-tested; the real-relay round trip
-/// owed by ADR-006 step 5 must confirm the full walk.
+/// The full walk: knock → nudge → dial → pinned-key TLS handshake over the
+/// tunnel → file transfer, against a loopback fake relay mirroring
+/// `relay.ts` route behavior. `YON_E2E_RELAY=ws://…` points it at a live
+/// relay (`YON_TUNNEL=1 bun relay/relay.ts`) for the real-relay check —
+/// both pass; a mid-handshake stall these once showed came from a lost
+/// wake in `poll_read`'s old `Notify`-based park, fixed with the
+/// waker-slot in `ReadBuf::read_waker`.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "loopback fake-relay stalls mid-handshake; needs ADR-006 step 5 investigation"]
 async fn transfer_walks_the_tunnel_end_to_end() {
     let root = std::env::temp_dir().join(format!("yon-tunnel-e2e-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let (addr, _relay) = start_relay().await;
-    let relay_url = format!("ws://{addr}");
+    // YON_E2E_RELAY=ws://host:port runs the walk against the REAL relay
+    // (`YON_TUNNEL=1 PORT=… bun relay/relay.ts`) instead of the fake — the
+    // decisive check for the loopback stall documented above.
+    let (relay_url, _relay) = match std::env::var("YON_E2E_RELAY") {
+        Ok(url) => (url, None),
+        Err(_) => {
+            let (addr, relay) = start_relay().await;
+            (format!("ws://{addr}"), Some(relay))
+        }
+    };
 
     let secret = [0x77u8; 32];
     let secret_hex = hex(&secret);
@@ -423,11 +434,12 @@ async fn knock_expires_when_nobody_answers() {
     let secret = [0x66u8; 32];
     let secret_hex = hex(&secret);
     let sender = desktop(&root, "send", true).await;
-    // Nobody is registered: the knock is filed but never answered.
-
+    // Nobody is registered: the knock is filed but never answered. The
+    // knock-and-wait retries twice on no-answer (the peer's registration
+    // race), so the deadline covers all three attempts.
     let paired = pairing(&sender, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", &secret_hex, &relay_url).remove(0);
     let result = tokio::time::timeout(
-        Duration::from_secs(5),
+        Duration::from_secs(10),
         tunnel::knock_and_stream(&paired, &sender.fp),
     )
     .await

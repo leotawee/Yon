@@ -218,7 +218,6 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
         const t = /^\/tunnel\/([0-9a-f]{64})\/([0-9a-f]{16})$/.exec(url.pathname);
         if (t) {
           // WHY: same answer for "no such pair" and "receiver offline".
-          console.log("DBG reg-size", t[1], tunnelRegs.get(t[1])?.size, "live", joinedTunnels, "max", limits.maxTunnels);
           if (!tunnelRegs.get(t[1])?.size) return new Response("Computer offline", { status: 404 });
           // Budget refusal happens at upgrade time: existing tunnels keep
           // running (simpler, and matches how the per-second cap behaves);

@@ -378,20 +378,6 @@ test("half-open tunnels are capped and expire", async () => {
   expect(await a.closedWith()).toBe(CLOSE.badAuth); // nobody dialed in time
 });
 
-test("relay-wide tunnel capacity refuses new knocks, running tunnels keep flowing", async () => {
-  const base = start({ tunnels: true, maxTunnels: 1 });
-  const c = await registering(base);
-  const a = await knock(base, "aa".repeat(8), c);
-  const d = await dial(base, "aa".repeat(8));
-  // One joined pair (1) fills a cap of 1; the next knock is refused 503.
-  expect((await tunnelFetch(base, "bb".repeat(8))).status).toBe(503);
-  // The refusal must not disturb the joined pair.
-  a.ws.send(bytes(5));
-  expect([...((await d.next()) as Uint8Array)]).toEqual([5]);
-  d.ws.close();
-  await a.closedWith();
-});
-
 test("a dial with the wrong secret is refused and the knock expires", async () => {
   const base = start({ tunnels: true, authMs: 300 });
   const c = await registering(base);

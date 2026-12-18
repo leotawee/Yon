@@ -253,6 +253,11 @@ struct ReadBuf {
     joined: bool,
     /// The peer (or relay) closed the tunnel: EOF once drained.
     eof: bool,
+    /// The reader's poll waker, stored under this same lock while it waits
+    /// for bytes. Registered in the critical section that saw an empty
+    /// buffer, so a push either lands before the check (and gets drained)
+    /// or after (and takes the waker) — a wake can never slip between.
+    read_waker: Option<Waker>,
 }
 
 struct SenderWindow {
@@ -304,6 +309,7 @@ impl TunnelStream {
                 credits: Credits::new(),
                 joined: false,
                 eof: false,
+                read_waker: None,
             }),
             window: Mutex::new(SenderWindow { left: 0, waker: None }),
             err: Mutex::new(None),
@@ -387,20 +393,26 @@ impl TunnelStream {
                                 t_signal.notify_one();
                             }
                             match parse_frame(&b) {
-                                Some(Kind::Data(d)) => {
-                                    let mut buf = t_shared.buf.lock().expect("lock");
-                                    if buf.len + d.len() > READ_BUFFER_CAP {
-                                        drop(buf);
-                                        *t_shared.err.lock().expect("lock") = Some(
-                                            "tunnel peer ignored flow control".into(),
-                                        );
-                                        break;
-                                    }
-                                    buf.len += d.len();
-                                    buf.chunks.push_back(d.to_vec());
+                            Some(Kind::Data(d)) => {
+                                let mut buf = t_shared.buf.lock().expect("lock");
+                                if buf.len + d.len() > READ_BUFFER_CAP {
+                                    buf.read_waker = None; // dropped with the tunnel
                                     drop(buf);
-                                    t_signal.notify_one();
+                                    *t_shared.err.lock().expect("lock") = Some(
+                                        "tunnel peer ignored flow control".into(),
+                                    );
+                                    break;
                                 }
+                                buf.len += d.len();
+                                buf.chunks.push_back(d.to_vec());
+                                // Same critical section as the push: the
+                                // reader either drained this frame or holds
+                                // the waker it needs to come back for it.
+                                if let Some(w) = buf.read_waker.take() {
+                                    w.wake();
+                                }
+                                drop(buf);
+                            }
                                 Some(Kind::Credit(extra)) => {
                                     let mut w = t_shared.window.lock().expect("lock");
                                     w.left += extra as u64;
@@ -408,11 +420,12 @@ impl TunnelStream {
                                         waker.wake();
                                     }
                                 }
-                                None => {
-                                    *t_shared.err.lock().expect("lock") =
-                                        Some("malformed tunnel frame".into());
-                                    break;
-                                }
+                            None => {
+                                *t_shared.err.lock().expect("lock") =
+                                    Some("malformed tunnel frame".into());
+                                t_shared.buf.lock().expect("lock").read_waker = None;
+                                break;
+                            }
                             }
                         }
                         // Pings and pongs are transport-level; the only text a
@@ -439,7 +452,13 @@ impl TunnelStream {
             }
             let mut buf = t_shared.buf.lock().expect("lock");
             buf.eof = true;
+            // Wake both waiters: the TLS reader parked in poll_read (waker
+            // slot) and the knocker's join wait (notify).
+            let w = buf.read_waker.take();
             drop(buf);
+            if let Some(w) = w {
+                w.wake();
+            }
             t_signal.notify_one();
         });
 
@@ -507,45 +526,44 @@ impl AsyncRead for TunnelStream {
         buf: &mut IoReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         let this = self.get_mut();
-        loop {
-            if let Some(e) = this.shared.err.lock().expect("lock").clone() {
-                return Poll::Ready(Err(io::Error::new(io::ErrorKind::ConnectionReset, e)));
-            }
-            let mut grant = None;
-            let drained = {
-                let mut b = this.shared.buf.lock().expect("lock");
-                let mut n = 0usize;
-                while n < buf.remaining() {
-                    let Some(chunk) = b.chunks.front_mut() else {
-                        break;
-                    };
-                    let take = chunk.len().min(buf.remaining() - n);
-                    buf.put_slice(&chunk[..take]);
-                    chunk.drain(..take);
-                    if chunk.is_empty() {
-                        b.chunks.pop_front();
-                    }
-                    n += take;
+        if let Some(e) = this.shared.err.lock().expect("lock").clone() {
+            return Poll::Ready(Err(io::Error::new(io::ErrorKind::ConnectionReset, e)));
+        }
+        let grant;
+        {
+            let mut b = this.shared.buf.lock().expect("lock");
+            let mut n = 0usize;
+            while n < buf.remaining() {
+                let Some(chunk) = b.chunks.front_mut() else {
+                    break;
+                };
+                let take = chunk.len().min(buf.remaining() - n);
+                buf.put_slice(&chunk[..take]);
+                chunk.drain(..take);
+                if chunk.is_empty() {
+                    b.chunks.pop_front();
                 }
-                if n > 0 {
-                    b.len -= n;
-                    grant = b.credits.consumed(n);
-                    true
-                } else {
-                    b.eof
-                }
-            };
-            if let Some(extra) = grant {
-                let _ = this.credits.send(extra);
+                n += take;
             }
-            if drained {
+            if n > 0 {
+                b.len -= n;
+                grant = b.credits.consumed(n);
+            } else if b.eof {
                 return Poll::Ready(Ok(()));
-            }
-            match pin!(this.read_signal.notified()).poll(cx) {
-                Poll::Ready(()) => continue,
-                Poll::Pending => return Poll::Pending,
+            } else {
+                // Park under the same lock that guards the buffer: a push
+                // either landed before this check (and was drained) or takes
+                // the waker on its way in — a wake can never slip between
+                // check and registration. (A fresh `Notify::notified()` per
+                // poll loses its waiter on drop and lost wakes with it.)
+                b.read_waker = Some(cx.waker().clone());
+                return Poll::Pending;
             }
         }
+        if let Some(extra) = grant {
+            let _ = this.credits.send(extra);
+        }
+        Poll::Ready(Ok(()))
     }
 }
 
@@ -724,7 +742,20 @@ pub async fn knock_and_stream(
     global_nonces().mark_ours(nonce);
     let room = room_id(&secret);
     let nonce_hex = hex(&nonce);
-    dial_tunnel(&paired.relay, &room, &nonce_hex, &secret, true).await
+    let mut last = dial_tunnel(&paired.relay, &room, &nonce_hex, &secret, true).await;
+    // WHY the retries: the nudge goes to the desktops registered at knock
+    // time, and the peer's registration can land a beat later (fresh
+    // pairing, reconnecting session) — its dial then misses the knock and
+    // the relay expires it. A peer that answered would never say this, so
+    // only the no-answer error retries; every real refusal fails fast.
+    for _ in 0..2 {
+        if !matches!(&last, Err(e) if e.contains("didn't answer")) {
+            return last;
+        }
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        last = dial_tunnel(&paired.relay, &room, &nonce_hex, &secret, true).await;
+    }
+    last
 }
 
 /// A text frame arrived on our `/computer` relay socket. Only tunnel nudges
