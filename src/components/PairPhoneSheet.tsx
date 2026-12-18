@@ -297,7 +297,7 @@ export default function PairPhoneSheet({ online, phones, replace, settings, onPa
 }
 
 /** Dark-on-white regardless of theme (scanners need it), logo in the centre. */
-function QrCode({ qr }: { qr: Qr }) {
+export function QrCode({ qr }: { qr: Qr }) {
   const quiet = 4;
   const logo = Math.floor(qr.size * 0.2); // ≤ 20% of the width; EC level H covers it
   const pad = 1;

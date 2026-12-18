@@ -7,7 +7,7 @@
 use crate::autostart;
 use crate::client::{self, OutFile, SendOutcome, SendStatus, Target};
 use crate::discovery::{Device, Discovery};
-use crate::identity::{short_fingerprint, Identity};
+use crate::identity::{parse_fingerprint, short_fingerprint, Identity};
 use crate::link::outbox::OfferEvents;
 use crate::link::remote::{self, RemoteStatus};
 use crate::link::{self, Link, LinkLimits, Phone, LINK_PORT};
@@ -112,6 +112,18 @@ pub struct SettingsDto {
     /// Relay "Reach from anywhere" uses: the override, else the built-in.
     effective_relay: Option<String>,
     remote_status: Option<RemoteStatus>,
+    /// Desktops paired for cross-network tunnels (ADR-006).
+    computers: Vec<ComputerDto>,
+    /// True while a pairing code for another desktop is showing.
+    pairing_computer: bool,
+}
+
+#[derive(Serialize, Clone)]
+struct ComputerDto {
+    id: String,
+    name: String,
+    /// Human-comparable form of the fingerprint, e.g. `A1B2-C3D4-…`.
+    short: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -127,6 +139,21 @@ struct PhoneDto {
 #[derive(Serialize)]
 pub struct CancelDto {
     outcome: &'static str,
+    settings: SettingsDto,
+}
+
+#[derive(Serialize)]
+pub struct PairComputerStartDto {
+    code: String,
+    qr: QrDto,
+    expires_in: u64,
+    settings: SettingsDto,
+}
+
+#[derive(Serialize)]
+pub struct PairComputerAcceptDto {
+    /// For the other desktop to paste back; proves they hold the secret.
+    confirm_code: String,
     settings: SettingsDto,
 }
 
@@ -828,6 +855,19 @@ impl AppState {
                     pending: p.replaces.is_some(),
                 })
                 .collect(),
+            computers: s
+                .computers
+                .iter()
+                .map(|c| ComputerDto {
+                    id: c.id.clone(),
+                    name: c.name.clone(),
+                    short: parse_fingerprint(&c.id)
+                        .as_ref()
+                        .map(|fp| short_fingerprint(fp))
+                        .unwrap_or_default(),
+                })
+                .collect(),
+            pairing_computer: s.pending_computer.is_some(),
             link_error: self.link_error.lock().expect("lock").clone(),
             remote: s.remote,
             relay_url: s.relay_url.clone(),
@@ -1335,6 +1375,156 @@ pub async fn pair_phone(
         anywhere: anywhere.is_some(),
         settings: state.settings_dto(),
     })
+}
+
+/// Show a pairing code for another desktop (ADR-006). The code carries this
+/// computer's fingerprint, a fresh 32-byte tunnel secret, and the relay the
+/// pair was made for.
+#[tauri::command]
+pub fn pair_computer_start(state: State<'_, AppState>) -> Result<PairComputerStartDto, String> {
+    use ring::rand::{SecureRandom, SystemRandom};
+    let mut secret = [0u8; 32];
+    SystemRandom::new()
+        .fill(&mut secret)
+        .map_err(|_| "Couldn't create a pairing secret")?;
+    let code = {
+        let mut s = state.settings.lock().expect("lock");
+        // A code left over from an earlier attempt is past its 15 minutes.
+        if s
+            .pending_computer
+            .as_ref()
+            .map(|p| settings::pending_computer_expired(p, unix_now()))
+            .unwrap_or(false)
+        {
+            s.pending_computer = None;
+        }
+        let relay = settings::effective_relay(&s).filter(|_| s.remote).unwrap_or_default();
+        let code = settings::computer_pair_code(&state.identity.id_hex(), &hex(&secret), &relay);
+        s.pending_computer = Some(settings::PendingComputer {
+            tunnel_secret: hex(&secret),
+            relay,
+            created: unix_now(),
+        });
+        s.save(&state.data_dir)
+            .map_err(|e| format!("Could not save settings: {e}"))?;
+        code
+    };
+    Ok(PairComputerStartDto {
+        qr: QrDto::new(code.clone())?,
+        code,
+        expires_in: settings::PENDING_COMPUTER_TTL,
+        settings: state.settings_dto(),
+    })
+}
+
+/// Accept another desktop's pairing code: store the pair, then hand back a
+/// confirm code for the showing computer to paste. This side is done once it
+/// has shown the confirm code; the pairing completes when they confirm.
+#[tauri::command]
+pub fn pair_computer_accept(
+    state: State<'_, AppState>,
+    code: String,
+    name: String,
+) -> Result<PairComputerAcceptDto, String> {
+    let name = settings::validate_name(&name)?;
+    let parsed = settings::parse_computer_pair_code(&code).ok_or("That's not a Yon computer code")?;
+    if parsed.fp == state.identity.id_hex() {
+        return Err("That's this computer's own code.".into());
+    }
+    parse_fingerprint(&parsed.fp).ok_or("Bad device code in the pairing code")?;
+    unhex::<32>(&parsed.tunnel_secret).ok_or("Bad secret in the pairing code")?;
+    let confirm = {
+        let mut s = state.settings.lock().expect("lock");
+        if !s.add_computer(settings::PairedComputer {
+            id: parsed.fp.clone(),
+            name,
+            tunnel_secret: parsed.tunnel_secret.clone(),
+            relay: parsed.relay.clone(),
+            created: unix_now(),
+        }) {
+            return Err("Too many computers paired. Remove one first.".into());
+        }
+        s.save(&state.data_dir)
+            .map_err(|e| format!("Could not save settings: {e}"))?;
+        settings::computer_confirm_code(&parsed.tunnel_secret, &parsed.fp, &state.identity.id_hex())
+    };
+    Ok(PairComputerAcceptDto { confirm_code: confirm, settings: state.settings_dto() })
+}
+
+/// Confirm a pairing started on this computer: the other desktop pasted this
+/// computer's code and shows a confirm code back. The room id in it proves
+/// they hold the secret, and their fingerprint joins the pair.
+#[tauri::command]
+pub fn pair_computer_confirm(
+    state: State<'_, AppState>,
+    code: String,
+    name: String,
+) -> Result<SettingsDto, String> {
+    let name = settings::validate_name(&name)?;
+    // WHY: scoped — settings_dto() locks again, and this Mutex isn't reentrant.
+    {
+        let mut s = state.settings.lock().expect("lock");
+        let pending = match s.pending_computer.clone() {
+            Some(p) if !settings::pending_computer_expired(&p, unix_now()) => p,
+            Some(_) => {
+                s.pending_computer = None;
+                s.save(&state.data_dir)
+                    .map_err(|e| format!("Could not save settings: {e}"))?;
+                return Err("The pairing code expired. Show a new one.".into());
+            }
+            None => return Err("No pairing code is showing. Show one first.".into()),
+        };
+        let peer_fp = match settings::verify_computer_confirm_code(&code, &pending.tunnel_secret, &state.identity.id_hex())
+        {
+            Some(fp) => fp,
+            None => return Err("That confirm code doesn't match the code showing here.".into()),
+        };
+        if peer_fp == state.identity.id_hex() {
+            return Err("That's this computer's own code.".into());
+        }
+        if !s.add_computer(settings::PairedComputer {
+            id: peer_fp,
+            name,
+            tunnel_secret: pending.tunnel_secret,
+            relay: pending.relay,
+            created: unix_now(),
+        }) {
+            return Err("Too many computers paired. Remove one first.".into());
+        }
+        s.pending_computer = None;
+        s.save(&state.data_dir)
+            .map_err(|e| format!("Could not save settings: {e}"))?;
+    }
+    Ok(state.settings_dto())
+}
+
+/// The pairing sheet closed before the other desktop confirmed.
+#[tauri::command]
+pub fn cancel_pair_computer(state: State<'_, AppState>) -> Result<SettingsDto, String> {
+    // WHY: scoped — settings_dto() locks again, and this Mutex isn't reentrant.
+    {
+        let mut s = state.settings.lock().expect("lock");
+        if s.pending_computer.take().is_some() {
+            s.save(&state.data_dir)
+                .map_err(|e| format!("Could not save settings: {e}"))?;
+        }
+    }
+    Ok(state.settings_dto())
+}
+
+/// Forget a paired desktop: its tunnel secret stops working at once. The
+/// peer must pair again to send across networks.
+#[tauri::command]
+pub fn forget_computer(state: State<'_, AppState>, id: String) -> Result<SettingsDto, String> {
+    parse_fingerprint(&id).ok_or("Unknown computer")?;
+    // WHY: scoped — settings_dto() locks again, and this Mutex isn't reentrant.
+    {
+        let mut s = state.settings.lock().expect("lock");
+        s.remove_computer(&id);
+        s.save(&state.data_dir)
+            .map_err(|e| format!("Could not save settings: {e}"))?;
+    }
+    Ok(state.settings_dto())
 }
 
 /// Forget a phone: its saved link stops working at once, and "always

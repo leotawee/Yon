@@ -34,6 +34,14 @@ pub struct Settings {
     /// never sent to the UI after the QR is shown.
     #[serde(default)]
     pub phones: Vec<PairedPhone>,
+    /// Desktops paired for cross-network tunnels (ADR-006). `tunnel_secret`
+    /// is the shared pair secret (hex); never sent to the UI after pairing.
+    #[serde(default)]
+    pub computers: Vec<PairedComputer>,
+    /// Set while this computer is showing a pairing code for another
+    /// desktop; cleared on confirm, cancel, or expiry (15 minutes).
+    #[serde(default)]
+    pub pending_computer: Option<PendingComputer>,
     /// Look for a new version on GitHub Releases (the only request Yon makes
     /// outside the local network). Missing in old files → true.
     #[serde(default = "default_true")]
@@ -87,6 +95,131 @@ pub struct TrustedDevice {
 
 const MAX_TRUSTED: usize = 100;
 
+/// Desktops paired for cross-network tunnels (ADR-006).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairedComputer {
+    /// Peer's full Ed25519 fingerprint, lowercase hex.
+    pub id: String,
+    /// Name when last paired; display only.
+    pub name: String,
+    /// 32-byte shared tunnel secret, hex (ADR-006). Both ends hold it; the
+    /// relay learns it only when a side proves ownership.
+    pub tunnel_secret: String,
+    /// Relay this pairing was made for (normalized URL); empty = none yet.
+    #[serde(default)]
+    pub relay: String,
+    /// Unix seconds.
+    pub created: u64,
+}
+
+/// The code this computer is currently showing for another desktop to scan
+/// or paste. One at a time; gone after confirm, cancel, or 15 minutes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingComputer {
+    /// 32-byte tunnel secret shown in the code, hex.
+    pub tunnel_secret: String,
+    /// Relay included in the code (normalized URL); may be empty.
+    pub relay: String,
+    /// Unix seconds.
+    pub created: u64,
+}
+
+pub const PENDING_COMPUTER_TTL: u64 = 15 * 60;
+
+const MAX_COMPUTERS: usize = 8;
+
+// --- Pairing codes for desktops (ADR-006): `yon1.<base64url(json)>` ---
+
+#[derive(Serialize, Deserialize)]
+struct ComputerCode {
+    /// "c" = pair code (carries the tunnel secret), "k" = confirm code
+    /// (carries the tunnel room id, proving the peer holds the secret).
+    k: String,
+    /// Full Ed25519 fingerprint of the code's sender, lowercase hex.
+    fp: String,
+    /// Pair code only: the 32-byte tunnel secret, hex.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    t: Option<String>,
+    /// Pair code only: the relay the pair was made for (may be empty).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    relay: Option<String>,
+    /// Confirm code only: the HMAC tag over both fingerprints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tag: Option<String>,
+}
+
+/// The code this computer shows; another desktop pastes or scans it.
+pub fn computer_pair_code(fp: &str, tunnel_secret: &str, relay: &str) -> String {
+    let code = ComputerCode {
+        k: "c".into(),
+        fp: fp.into(),
+        t: Some(tunnel_secret.into()),
+        relay: Some(relay.into()),
+        tag: None,
+    };
+    format!("yon1.{}", crate::link::push::b64url(&serde_json::to_vec(&code).expect("serializes")))
+}
+
+/// The tag that binds the accepting desktop's fingerprint to this pairing's
+/// secret: HMAC-SHA256(T, "yon-pair-v1" ‖ a_fp ‖ b_fp). Only a holder of T
+/// can produce one, and only for these two fingerprints — so the room id the
+/// relay sees on every knock is worthless for forging a pairing.
+fn confirm_tag(tunnel_secret_hex: &str, a_fp: &str, b_fp: &str) -> Option<String> {
+    use ring::hmac::{sign, Key, HMAC_SHA256};
+    let key = Key::new(HMAC_SHA256, crate::protocol::unhex::<32>(tunnel_secret_hex)?.as_ref());
+    let mut msg = Vec::new();
+    msg.extend_from_slice(b"yon-pair-v1");
+    msg.extend_from_slice(a_fp.as_bytes());
+    msg.extend_from_slice(b_fp.as_bytes());
+    Some(hex(sign(&key, &msg).as_ref()))
+}
+
+/// The code the accepting computer shows back; its tag proves the peer holds
+/// the secret, and holds it for exactly this pair of fingerprints.
+pub fn computer_confirm_code(tunnel_secret_hex: &str, a_fp: &str, b_fp: &str) -> String {
+    let tag = confirm_tag(tunnel_secret_hex, a_fp, b_fp).expect("valid secret");
+    let code = ComputerCode {
+        k: "k".into(),
+        fp: b_fp.into(),
+        t: None,
+        relay: None,
+        tag: Some(tag),
+    };
+    format!("yon1.{}", crate::link::push::b64url(&serde_json::to_vec(&code).expect("serializes")))
+}
+
+pub struct ParsedPairCode {
+    pub fp: String,
+    pub tunnel_secret: String,
+    pub relay: String,
+}
+
+fn parse_code(code: &str, kind: &str) -> Option<ComputerCode> {
+    let payload: ComputerCode =
+        serde_json::from_slice(&crate::link::push::unb64url(code.strip_prefix("yon1.")?)?).ok()?;
+    (payload.k == kind).then_some(payload)
+}
+
+pub fn parse_computer_pair_code(code: &str) -> Option<ParsedPairCode> {
+    let payload = parse_code(code, "c")?;
+    Some(ParsedPairCode { fp: payload.fp, tunnel_secret: payload.t?, relay: payload.relay.unwrap_or_default() })
+}
+
+/// Returns the peer's fingerprint when the confirm code carries a valid tag
+/// for this pairing's secret and this computer's fingerprint.
+pub fn verify_computer_confirm_code(
+    code: &str,
+    tunnel_secret_hex: &str,
+    a_fp: &str,
+) -> Option<String> {
+    use ring::constant_time::verify_slices_are_equal;
+    let payload = parse_code(code, "k")?;
+    let tag = payload.tag?;
+    let expected = confirm_tag(tunnel_secret_hex, a_fp, &payload.fp)?;
+    verify_slices_are_equal(expected.as_bytes(), tag.as_bytes()).ok()?;
+    Some(payload.fp)
+}
+
 fn default_true() -> bool {
     true
 }
@@ -106,6 +239,8 @@ impl Settings {
             launch_at_login: false,
             trusted: Vec::new(),
             phones: Vec::new(),
+            computers: Vec::new(),
+            pending_computer: None,
             check_updates: true,
             // WHY: a build with a built-in relay starts reachable from anywhere,
             // so the first pairing code already goes through the relay.
@@ -192,6 +327,19 @@ impl Settings {
                     // A subscription that no longer validates is dropped, not sent to.
                     p.push = p.push.take().filter(push_send::validate);
                 }
+                // A hand-edited or corrupt entry must not match anything.
+                s.computers.retain(|c| {
+                    parse_fingerprint(&c.id).is_some()
+                        && crate::protocol::unhex::<32>(&c.tunnel_secret).is_some()
+                });
+                s.computers.truncate(MAX_COMPUTERS);
+                if s
+                    .pending_computer
+                    .as_ref()
+                    .is_some_and(|p| crate::protocol::unhex::<32>(&p.tunnel_secret).is_none())
+                {
+                    s.pending_computer = None;
+                }
                 if crate::protocol::unhex::<32>(&s.room_secret).is_none() {
                     s.room_secret.clear();
                 }
@@ -253,6 +401,22 @@ impl Settings {
         }
         p.push = next;
         true
+    }
+
+    /// Adds a paired desktop, replacing an earlier pairing for the same
+    /// fingerprint (re-pairing). False when the list is full.
+    pub fn add_computer(&mut self, computer: PairedComputer) -> bool {
+        let existed = self.computers.iter().any(|c| c.id == computer.id);
+        if !existed && self.computers.len() >= MAX_COMPUTERS {
+            return false;
+        }
+        self.computers.retain(|c| c.id != computer.id);
+        self.computers.push(computer);
+        true
+    }
+
+    pub fn remove_computer(&mut self, id: &str) {
+        self.computers.retain(|c| c.id != id);
     }
 
     pub fn remove_phone(&mut self, id: &str) {
@@ -417,6 +581,13 @@ pub fn validate_port(port: u16) -> Result<u16, &'static str> {
 /// A pending pairing that never proved its key is dropped after this.
 pub const PENDING_TTL: u64 = 15 * 60;
 
+/// True once a shown pairing code for another desktop is past its 15
+/// minutes — or stamped in the future by more than a minute (the clock
+/// moved back); never kept indefinitely.
+pub fn pending_computer_expired(p: &PendingComputer, now: u64) -> bool {
+    now.saturating_sub(p.created) >= PENDING_COMPUTER_TTL || p.created > now + 60
+}
+
 /// Pending and either too old, or stamped more than a minute in the
 /// future (the clock moved back) — never kept indefinitely.
 pub fn is_pending_expired(p: &PairedPhone, now: u64) -> bool {
@@ -539,6 +710,8 @@ mod tests {
             remote: true,
             relay_url: "wss://relay.example.com".into(),
             room_secret: "ef".repeat(32),
+            computers: Vec::new(),
+            pending_computer: None,
             phones: vec![PairedPhone {
                 id: "ab".repeat(16),
                 key: "cd".repeat(32),
@@ -1132,5 +1305,62 @@ mod tests {
         assert!(validate_name(&"x".repeat(64)).is_err());
         assert!(validate_port(80).is_err());
         assert!(validate_port(53420).is_ok());
+    }
+
+    #[test]
+    fn computer_codes_round_trip_and_reject_other_kinds() {
+        let (fp, t, relay) = ("a1".repeat(32), "b2".repeat(32), "wss://relay.example");
+        let pair = computer_pair_code(&fp, &t, relay);
+        let p = parse_computer_pair_code(&pair).expect("pair code parses");
+        assert_eq!((p.fp.as_str(), p.tunnel_secret.as_str(), p.relay.as_str()), (fp.as_str(), t.as_str(), relay));
+
+        // The confirm code binds the peer's fingerprint to this secret.
+        let b = "cc".repeat(32);
+        let confirm = computer_confirm_code(&t, &fp, &b);
+        assert_eq!(verify_computer_confirm_code(&confirm, &t, &fp).as_deref(), Some(b.as_str()));
+        // A different "A" (or a different secret) can't verify the same code…
+        assert!(verify_computer_confirm_code(&confirm, &t, &"dd".repeat(32)).is_none());
+        assert!(verify_computer_confirm_code(&confirm, &"e4".repeat(32), &fp).is_none());
+        // …and a pair code is never a confirm code.
+        assert!(verify_computer_confirm_code(&pair, &t, &fp).is_none());
+        assert!(parse_computer_pair_code("yon1.garbage!!").is_none());
+        assert!(parse_computer_pair_code("nope").is_none());
+        // An empty relay parses back as empty.
+        assert_eq!(parse_computer_pair_code(&computer_pair_code(&fp, &t, "")).unwrap().relay, "");
+    }
+
+    #[test]
+    fn paired_computers_replace_and_cap() {
+        let mut s = Settings::defaults(Path::new("/d"));
+        let one = |n: usize| PairedComputer {
+            id: format!("{n:02x}").repeat(32),
+            name: format!("c{n}"),
+            tunnel_secret: "00".repeat(32),
+            relay: String::new(),
+            created: 1,
+        };
+        for n in 0..MAX_COMPUTERS {
+            assert!(s.add_computer(one(n)));
+        }
+        assert!(!s.add_computer(one(99)), "cap reached");
+        // Re-pairing the same fingerprint replaces, never grows.
+        assert!(s.add_computer(one(3)));
+        assert_eq!(s.computers.len(), MAX_COMPUTERS);
+        assert_eq!(s.computers.iter().filter(|c| c.name == "c3").count(), 1);
+        s.remove_computer(&one(3).id);
+        assert_eq!(s.computers.len(), MAX_COMPUTERS - 1);
+    }
+
+    #[test]
+    fn pending_computers_expire() {
+        let p = PendingComputer { tunnel_secret: "00".repeat(32), relay: String::new(), created: 1000 };
+        assert!(!pending_computer_expired(&p, 1000 + PENDING_COMPUTER_TTL - 1));
+        assert!(pending_computer_expired(&p, 1000 + PENDING_COMPUTER_TTL));
+        // A clock moved back must not keep the secret alive forever.
+        assert!(pending_computer_expired(&PendingComputer {
+            tunnel_secret: "00".repeat(32),
+            relay: String::new(),
+            created: 100_000,
+        }, 1000));
     }
 }

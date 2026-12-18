@@ -23,6 +23,8 @@ const stubState: AppState = {
     launch_at_login: true,
     check_updates: true,
     trusted: [{ id: "c9f76e7eefe6e729a", name: "Sample PC" }],
+    computers: [],
+    pairing_computer: false,
     phones: [
       { id: "16583c39078cdf7e", name: "Sample Phone", created: 1796027520, note: null, pending: false },
     ],

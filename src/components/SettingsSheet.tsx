@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorText, isMac, type AppState, type RemoteStatus, type Update } from "../api";
+import PairComputerSheet from "./PairComputerSheet";
 import PairPhoneSheet from "./PairPhoneSheet";
 
 /** "wss://relay.example.com" → "relay.example.com" */
@@ -21,6 +22,7 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
   const [basicsError, setBasicsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pairing, setPairing] = useState<{ replace?: { id: string; name: string } } | null>(null);
+  const [pairingComputer, setPairingComputer] = useState(false);
   const [relayError, setRelayError] = useState<string | null>(null);
   const [checking, setChecking] = useState<"idle" | "busy" | "latest">("idle");
   const [relayUrl, setRelayUrl] = useState(state.settings.relay_url);
@@ -247,6 +249,35 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
           </button>
         </section>
 
+        <section className="group" aria-labelledby="g-computers">
+          <h3 id="g-computers">Paired computers</h3>
+          {state.settings.computers.length === 0 ? (
+            <p className="hint">
+              Send files to your other Macs and PCs over the internet, no cloud in between.
+            </p>
+          ) : (
+            <ul className="trusted">
+              {state.settings.computers.map((c) => (
+                <li key={c.id}>
+                  <span className="file-name">
+                    {c.name} <span className="code">{c.short}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => run(() => api.forgetComputer(c.id))}
+                  >
+                    Forget
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button type="button" className="quiet pair-button" onClick={() => setPairingComputer(true)}>
+            Pair a computer
+          </button>
+        </section>
+
         <section className="group" aria-labelledby="g-remote">
           <h3 id="g-remote">Reach from anywhere</h3>
           <label className="toggle">
@@ -356,6 +387,12 @@ export default function SettingsSheet({ state, onChange, onUpdate, onClose }: Pr
           settings={state.settings}
           onPaired={(settings) => onChange({ ...state, settings })}
           onClose={() => setPairing(null)}
+        />
+      )}
+      {pairingComputer && (
+        <PairComputerSheet
+          onPaired={(settings) => onChange({ ...state, settings })}
+          onClose={() => setPairingComputer(false)}
         />
       )}
     </dialog>

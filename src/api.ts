@@ -26,6 +26,9 @@ export interface Settings {
   check_updates: boolean;
   trusted: { id: string; name: string }[];
   phones: Phone[];
+  computers: Computer[];
+  /** True while a pairing code for another desktop is showing. */
+  pairing_computer: boolean;
   /** Set when phones can't connect (Yon Link port busy). */
   link_error: string | null;
   /** Reach from anywhere (ADR-003). */
@@ -52,6 +55,29 @@ export interface Phone {
 
 export interface CancelResult {
   outcome: "cancelled" | "completed" | "not_found";
+  settings: Settings;
+}
+
+/** A desktop paired for cross-network tunnels (ADR-006). */
+export interface Computer {
+  id: string;
+  name: string;
+  /** Human-comparable fingerprint, e.g. `A1B2-C3D4-…`. */
+  short: string;
+}
+
+export interface ComputerPairing {
+  /** Paste or scan on the other computer. Treat it like a password. */
+  code: string;
+  qr: Qr;
+  /** Seconds until the code stops working. */
+  expires_in: number;
+  settings: Settings;
+}
+
+export interface ComputerAccepted {
+  /** Paste on the other computer to finish the pairing. */
+  confirm_code: string;
   settings: Settings;
 }
 
@@ -180,6 +206,13 @@ export const api = {
   pairPhone: (name: string, replaces?: string) =>
     invoke<Pairing>("pair_phone", { name, replaces: replaces ?? null }),
   cancelPairing: (id: string) => invoke<CancelResult>("cancel_pairing", { id }),
+  pairComputerStart: () => invoke<ComputerPairing>("pair_computer_start"),
+  pairComputerAccept: (code: string, name: string) =>
+    invoke<ComputerAccepted>("pair_computer_accept", { code, name }),
+  pairComputerConfirm: (code: string, name: string) =>
+    invoke<Settings>("pair_computer_confirm", { code, name }),
+  cancelPairComputer: () => invoke<Settings>("cancel_pair_computer"),
+  forgetComputer: (id: string) => invoke<Settings>("forget_computer", { id }),
   unpairPhone: (id: string) => invoke<Settings>("unpair_phone", { id }),
   checkUpdate: () => invoke<Update | null>("check_update"),
   installUpdate: () => invoke<void>("install_update"),
