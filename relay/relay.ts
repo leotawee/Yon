@@ -26,6 +26,10 @@ export interface Limits {
   idleSeconds: number;
   /** Behind Cloudflare: take the client IP from CF-Connecting-IP. */
   trustCloudflare: boolean;
+  /** Desktop↔desktop tunnels (ADR-006). Off unless YON_TUNNEL=1. */
+  tunnels: boolean;
+  /** Half-open knocks waiting for their receiver, per tunnel room. */
+  pendingTunnels: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -38,16 +42,26 @@ export const DEFAULT_LIMITS: Limits = {
   authMs: 5000,
   idleSeconds: 60,
   trustCloudflare: false,
+  tunnels: false,
+  pendingTunnels: 4,
 };
 
 type Data = {
-  role: "computer" | "phone";
+  role: "computer" | "phone" | "tunnel";
   ip: string;
   room: string | null;
   id: number;
   windowStart: number;
   windowBytes: number;
   authTimer?: ReturnType<typeof setTimeout>;
+  /** Tunnel sockets: the nonce from the knock URL. */
+  nonce?: string;
+  /** Tunnel sockets, once joined: the far end. */
+  peer?: Socket;
+  /** Computer sockets: tunnel rooms registered through this socket (ADR-006). */
+  tunnelRooms?: Set<string>;
+  /** Tunnel sockets, before they join: the knock expiry. */
+  timer?: ReturnType<typeof setTimeout>;
 };
 type Socket = ServerWebSocket<Data>;
 type Room = { computer: Socket; phones: Map<number, Socket> };
@@ -55,6 +69,8 @@ type Room = { computer: Socket; phones: Map<number, Socket> };
 export const CLOSE = {
   badAuth: 4000,
   replaced: 4001,
+  /** The far end of an established tunnel went away. */
+  peerGone: 4002,
   noComputer: 4004,
   tooFast: 4008,
   full: 4009,
@@ -80,11 +96,32 @@ export function roomOf(secretHex: string): string {
   return new Bun.CryptoHasher("sha256").update(Buffer.from(secretHex, "hex")).digest("hex");
 }
 
-export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup?: Backup): Server {
+export type RelayServer = Server<Data>;
+
+export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup?: Backup): RelayServer {
   const rooms = new Map<string, Room>();
   const perIp = new Map<string, number>();
   const computersPerIp = new Map<string, number>();
   let nextPhone = 1;
+  // WHY: tunnels live in their own maps, so closeRoom (a phone-room computer
+  // reconnecting) can never touch them; registration cleanup is guarded by
+  // socket identity so a replacement socket that re-registered first wins.
+  // Both ends of a pair hold T and either may initiate a transfer, so a room
+  // maps to every registered desktop, and each nudge reaches them all — the
+  // desktop that knocked ignores its own nonce.
+  const tunnelRegs = new Map<string, Set<Socket>>();
+  const tunnels = new Map<string, Map<string, { sender: Socket; timer: ReturnType<typeof setTimeout> }>>();
+  const regAdd = (room: string, ws: Socket) => {
+    let set = tunnelRegs.get(room);
+    if (!set) tunnelRegs.set(room, (set = new Set()));
+    set.add(ws);
+  };
+  const regDrop = (room: string, ws: Socket) => {
+    const set = tunnelRegs.get(room);
+    if (!set) return;
+    set.delete(ws);
+    if (!set.size) tunnelRegs.delete(room);
+  };
 
   const overLimit = (ws: Socket, n: number): boolean => {
     const now = Date.now();
@@ -127,6 +164,16 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
         if (server.upgrade(req, { data: { ...base, role: "computer" } })) return;
         return new Response("WebSocket only", { status: 426 });
       }
+      if (limits.tunnels) {
+        const t = /^\/tunnel\/([0-9a-f]{64})\/([0-9a-f]{16})$/.exec(url.pathname);
+        if (t) {
+          // WHY: same answer for "no such pair" and "receiver offline".
+          if (!tunnelRegs.get(t[1])?.size) return new Response("Computer offline", { status: 404 });
+          if ((tunnels.get(t[1])?.size ?? 0) >= limits.pendingTunnels) return new Response("Full", { status: 503 });
+          if (server.upgrade(req, { data: { ...base, role: "tunnel", room: t[1], nonce: t[2], id: 0 } })) return;
+          return new Response("WebSocket only", { status: 426 });
+        }
+      }
       const m = /^\/phone\/([0-9a-f]{64})$/.exec(url.pathname);
       if (m) {
         const room = rooms.get(m[1]);
@@ -147,6 +194,12 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
         if (ws.data.role === "computer") {
           computersPerIp.set(ws.data.ip, (computersPerIp.get(ws.data.ip) ?? 0) + 1);
           ws.data.authTimer = setTimeout(() => ws.close(CLOSE.badAuth, "no secret"), limits.authMs);
+          return;
+        }
+        if (ws.data.role === "tunnel") {
+          // WHY: a socket that never proves T still holds a slot and reads
+          // frames; retire it on the same clock as the phone-room secret.
+          ws.data.timer = setTimeout(() => ws.close(CLOSE.badAuth, "no secret"), limits.authMs);
           return;
         }
         const room = rooms.get(ws.data.room!);
@@ -173,6 +226,66 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
           ws.send(room); // confirms the room id the computer serves
           return;
         }
+        if (ws.data.role === "tunnel") {
+          if (ws.data.peer) {
+            // WHY: 1:1 and raw — the two ends run their own TLS inside.
+            if (typeof msg !== "string") {
+              try {
+                ws.data.peer.send(msg);
+              } catch {
+                /* peer just closed; its close handler ends this side too */
+              }
+            }
+            return;
+          }
+          clearTimeout(ws.data.timer); // the proof-or-nothing clock above
+          // Both ends prove T; the room id names the pair, the nonce the knock.
+          if (typeof msg !== "string" || !HEX64.test(msg) || roomOf(msg) !== ws.data.room) {
+            return ws.close(CLOSE.badAuth, "bad tunnel secret");
+          }
+          const pend = tunnels.get(ws.data.room!)?.get(ws.data.nonce!);
+          if (pend) {
+            // The second T-holder with this nonce: join the two ends.
+            clearTimeout(pend.timer);
+            tunnels.get(ws.data.room!)!.delete(ws.data.nonce!);
+            pend.sender.data.peer = ws;
+            ws.data.peer = pend.sender;
+            return;
+          }
+          // The first T-holder: the knock. Prove first, then nudge — a client
+          // holding only the room id can't even open a half-open tunnel.
+          let knock = tunnels.get(ws.data.room!);
+          if (!knock) tunnels.set(ws.data.room!, (knock = new Map()));
+          const timer = setTimeout(() => {
+            const p = knock!.get(ws.data.nonce!);
+            if (p?.sender === ws) {
+              knock!.delete(ws.data.nonce!);
+              ws.close(CLOSE.badAuth, "no answer");
+            }
+          }, limits.authMs);
+          knock.set(ws.data.nonce!, { sender: ws, timer });
+          ws.data.timer = timer;
+          for (const reg of tunnelRegs.get(ws.data.room!) ?? []) {
+            try {
+              reg.send(`tunnel ${ws.data.room!} ${ws.data.nonce!}`);
+            } catch {
+              /* registered desktop mid-close; the knock expires on its own */
+            }
+          }
+          return;
+        }
+        if (ws.data.role === "computer" && typeof msg === "string" && limits.tunnels) {
+          const t = /^reg ([0-9a-f]{64})$/.exec(msg);
+          if (t) {
+            // WHY: presenting T is the proof — the relay derives the room id
+            // itself, so knowing only the id registers nothing. T is dropped
+            // after the check; the relay stores the mapping only.
+            const room = roomOf(t[1]);
+            regAdd(room, ws);
+            (ws.data.tunnelRooms ??= new Set()).add(room);
+            return;
+          }
+        }
         if (typeof msg === "string") return; // only binary frames are forwarded
 
         const room = rooms.get(ws.data.room!);
@@ -196,7 +309,24 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
           const c = (computersPerIp.get(ws.data.ip) ?? 1) - 1;
           if (c > 0) computersPerIp.set(ws.data.ip, c);
           else computersPerIp.delete(ws.data.ip);
+          for (const room of ws.data.tunnelRooms ?? []) {
+            regDrop(room, ws);
+          }
         }
+        if (ws.data.role === "tunnel") {
+          clearTimeout(ws.data.timer);
+          const pend = tunnels.get(ws.data.room!)?.get(ws.data.nonce!);
+          if (pend && pend.sender === ws) {
+            clearTimeout(pend.timer);
+            tunnels.get(ws.data.room!)!.delete(ws.data.nonce!);
+          } else if (ws.data.peer) {
+            const peer = ws.data.peer;
+            peer.data.peer = undefined;
+            peer.close(CLOSE.peerGone, "peer left");
+          }
+        }
+        // A knock that proved T but never got its peer expires on its timer;
+        // nothing else to clean for tunnels here.
         const room = ws.data.room && rooms.get(ws.data.room);
         if (!room) return;
         if (ws.data.role === "phone") room.phones.delete(ws.data.id);
@@ -212,6 +342,11 @@ if (import.meta.main) {
   // WHY: fail loud: a store without a page origin would answer no browser.
   if (db && !process.env.YON_BACKUP_ORIGIN) throw new Error("YON_BACKUP_DB is set but YON_BACKUP_ORIGIN is not");
   const backup = db ? openBackup(db, { ...DEFAULT_BACKUP_LIMITS, origin: process.env.YON_BACKUP_ORIGIN! }) : undefined;
-  const server = startRelay(port, { ...DEFAULT_LIMITS, trustCloudflare: process.env.TRUST_CLOUDFLARE === "1" }, backup);
-  console.log(`Yon relay listening on :${server.port}${backup ? ", backup on" : ""}`);
+  const tunnels = process.env.YON_TUNNEL === "1";
+  const server = startRelay(
+    port,
+    { ...DEFAULT_LIMITS, trustCloudflare: process.env.TRUST_CLOUDFLARE === "1", tunnels },
+    backup,
+  );
+  console.log(`Yon relay listening on :${server.port}${backup ? ", backup on" : ""}${tunnels ? ", tunnels on" : ""}`);
 }

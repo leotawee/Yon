@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
+    "typecheck:relay": "tsc -p tsconfig.relay.json",
     "lint": "bun -e \"for await (const f of new Bun.Glob('{src,web}/**/*.{ts,tsx}').scan('.')) if ((await Bun.file(f).text()).includes('dangerouslySetInnerHTML')) { console.error(f + ': dangerouslySetInnerHTML is not allowed'); process.exit(1) }\"",
     "test": "bun test web/ relay/ src/"
   },
@@ -27,6 +28,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
+    "bun-types": "^1.4.5",
     "tailwindcss": "4.3.3",
     "typescript": "~7.0.2",
     "vite": "^8.3.3"

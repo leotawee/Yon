@@ -1,6 +1,8 @@
 # ADR-003: Yon Link from anywhere through a blind WebSocket relay
 
-**Status:** Accepted (2026-09-28)
+**Status:** Accepted (2026-09-28). The Context's closing sentence, "computer ↔
+computer across networks isn't asked for yet", is superseded by
+[ADR-006](ADR-006-desktop-relay-tunnel.md) (2026-12-19).
 **Date:** 2026-09-28
 
 ## Context

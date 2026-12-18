@@ -1,15 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import type { Server } from "bun";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Backup, type BackupLimits, DEFAULT_BACKUP_LIMITS, RECORD_BYTES, openBackup } from "./backup";
-import { DEFAULT_LIMITS, startRelay } from "./relay";
+import { DEFAULT_LIMITS, type RelayServer, startRelay } from "./relay";
 
 const ORIGIN = "https://yon.meo.in.th";
 const T = "ab".repeat(32);
 const OTHER = "cd".repeat(32);
-let server: Server | null = null;
+let server: RelayServer | null = null;
 let backup: Backup | null = null;
 
 afterEach(() => {
@@ -28,7 +27,9 @@ function start(limits: Partial<BackupLimits> = {}, path = ":memory:") {
 const record = (fill: number) => new Uint8Array(RECORD_BYTES).fill(fill);
 
 function call(url: string, method: string, headers: Record<string, string> = {}, body?: Uint8Array) {
-  return fetch(url, { method, headers, body });
+  // Bun's fetch accepts a raw body; the DOM type just doesn't name the
+  // ArrayBufferLike flavour.
+  return fetch(url, { method, headers, body: body as BodyInit | undefined });
 }
 const auth = (token = T) => ({ Authorization: `Yon ${token}` });
 

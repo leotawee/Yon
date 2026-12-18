@@ -117,8 +117,13 @@ export function openBackup(path: string, limits: BackupLimits): Backup {
     async handle(req, ip) {
       const origin = req.headers.get("origin");
       const base = cors(origin);
-      const reply = (status: number, body: BodyInit | null = null, headers: Record<string, string> = {}) =>
-        new Response(body, { status, headers: { ...base, "Cache-Control": "no-store", ...headers } });
+      // Uint8Array record bodies are Response-legal; the DOM BodyInit type just
+      // doesn't name the ArrayBufferLike flavour.
+      const reply = (
+        status: number,
+        body: BodyInit | Uint8Array | null = null,
+        headers: Record<string, string> = {},
+      ) => new Response(body as BodyInit | null, { status, headers: { ...base, "Cache-Control": "no-store", ...headers } });
 
       const wait = perIp.hit(ip);
       if (wait) return reply(429, "Too many requests", { "Retry-After": String(wait) });

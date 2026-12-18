@@ -1,10 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import type { Server } from "bun";
-import { CLOSE, DEFAULT_LIMITS, type Limits, limitKey, roomOf, startRelay } from "./relay";
+import { CLOSE, DEFAULT_LIMITS, type Limits, type RelayServer, limitKey, roomOf, startRelay } from "./relay";
 
 const SECRET = "ab".repeat(32);
 const OTHER = "cd".repeat(32);
-let server: Server | null = null;
+let server: RelayServer | null = null;
 
 afterEach(() => {
   server?.stop(true);
@@ -174,4 +173,137 @@ test("limits computer connections per address, before they authenticate", async 
   const c = await computer(base, OTHER);
   c.ws.close();
   b.ws.close();
+});
+// --- Tunnels (ADR-006) ---
+
+const T = "12".repeat(32);
+const T_ROOM = roomOf(T);
+const NONCE = "34".repeat(8);
+
+async function registering(base: string) {
+  const c = await computer(base);
+  c.ws.send(`reg ${T}`);
+  return c;
+}
+
+// Both ends of a pair hold T, so both the knock and the dial prove it.
+// When `reg` is given, wait for its nudge: the nudge is sent only after the
+// relay filed this knock, so the caller can dial (or fetch) race-free.
+type Reg = { next: () => Promise<string | Uint8Array> };
+async function knock(base: string, nonce = NONCE, reg?: Reg) {
+  const s = client(`${base}/tunnel/${T_ROOM}/${nonce}`);
+  await s.opened();
+  s.ws.send(T);
+  await reg?.next();
+  return s;
+}
+
+async function dial(base: string, nonce = NONCE) {
+  const d = client(`${base}/tunnel/${T_ROOM}/${nonce}`);
+  await d.opened();
+  d.ws.send(T);
+  return d;
+}
+
+const tunnelFetch = (base: string, nonce = NONCE) =>
+  fetch(`${base.replace("ws", "http")}/tunnel/${T_ROOM}/${nonce}`);
+
+test("tunnels are off unless enabled", async () => {
+  const base = start();
+  await computer(base);
+  expect((await tunnelFetch(base)).status).toBe(404);
+});
+
+test("a knock without registration answers like an offline computer", async () => {
+  const base = start({ tunnels: true });
+  expect((await tunnelFetch(base)).status).toBe(404);
+});
+
+test("registration must present the secret, not just the room id", async () => {
+  const base = start({ tunnels: true });
+  const c = await computer(base);
+  c.ws.send(`reg ${T_ROOM}`); // the id — hashing it again can't reach the room
+  expect((await tunnelFetch(base)).status).toBe(404);
+  c.ws.send(`reg ${T}`);
+  const s = await knock(base);
+  expect(await c.next()).toBe(`tunnel ${T_ROOM} ${NONCE}`);
+  s.ws.close();
+});
+
+test("a knock with the wrong secret never nudges", async () => {
+  const base = start({ tunnels: true });
+  const c = await registering(base);
+  const bad = client(`${base}/tunnel/${T_ROOM}/${"ff".repeat(8)}`);
+  await bad.opened();
+  bad.ws.send("ff".repeat(32));
+  expect(await bad.closedWith()).toBe(CLOSE.badAuth);
+  const s = await knock(base);
+  // The first nudge c sees is the real knock's; a hash-only knock stays mute.
+  expect(await c.next()).toBe(`tunnel ${T_ROOM} ${NONCE}`);
+  s.ws.close();
+});
+
+test("a joined tunnel forwards raw bytes both ways, untouched by phone rooms", async () => {
+  const base = start({ tunnels: true });
+  const c = await registering(base);
+  const p = await phone(base); // noise in the phone room
+  const s = await knock(base, NONCE, c); // the nudge is consumed by knock()
+  const d = await dial(base);
+
+  s.ws.send(bytes(1, 2, 3));
+  d.ws.send(bytes(9, 9));
+  expect([...((await d.next()) as Uint8Array)]).toEqual([1, 2, 3]); // raw, no phone-id prefix
+  expect([...((await s.next()) as Uint8Array)]).toEqual([9, 9]);
+
+  p.ws.send(bytes(5));
+  const f = (await c.next()) as Uint8Array; // phone frames stay tagged
+  expect(f.length).toBe(5);
+  expect(new DataView(f.buffer).getUint32(0)).not.toBe(0);
+});
+
+test("a reconnecting computer keeps tunnels but loses registrations", async () => {
+  const base = start({ tunnels: true });
+  const c1 = await registering(base);
+  const s = await knock(base, NONCE, c1);
+  const d = await dial(base);
+
+  await computer(base); // replaces the phone room, closes c1
+  expect(await c1.closedWith()).toBe(CLOSE.replaced);
+
+  // The established tunnel runs on its own sockets and keeps flowing.
+  s.ws.send(bytes(7));
+  expect([...((await d.next()) as Uint8Array)]).toEqual([7]);
+
+  // Signalling went with c1: a fresh knock finds no registration.
+  expect((await tunnelFetch(base)).status).toBe(404);
+});
+
+test("half-open tunnels are capped and expire", async () => {
+  const base = start({ tunnels: true, pendingTunnels: 2, authMs: 200 });
+  const c = await registering(base);
+  const a = await knock(base, "aa".repeat(8), c);
+  await knock(base, "bb".repeat(8), c);
+  expect((await tunnelFetch(base, "cc".repeat(8))).status).toBe(503);
+  expect(await a.closedWith()).toBe(CLOSE.badAuth); // nobody dialed in time
+});
+
+test("a dial with the wrong secret is refused and the knock expires", async () => {
+  const base = start({ tunnels: true, authMs: 300 });
+  const c = await registering(base);
+  const s = await knock(base, NONCE, c);
+  const d = client(`${base}/tunnel/${T_ROOM}/${NONCE}`);
+  await d.opened();
+  d.ws.send("ff".repeat(32));
+  expect(await d.closedWith()).toBe(CLOSE.badAuth);
+  // The un-joined knock retires itself when nobody dials in time.
+  expect(await s.closedWith()).toBe(CLOSE.badAuth);
+});
+
+test("closing one end closes the other", async () => {
+  const base = start({ tunnels: true });
+  const c = await registering(base);
+  const s = await knock(base, NONCE, c);
+  const d = await dial(base);
+  d.ws.close();
+  expect(await s.closedWith()).toBe(CLOSE.peerGone);
 });
