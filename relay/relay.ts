@@ -30,6 +30,13 @@ export interface Limits {
   tunnels: boolean;
   /** Half-open knocks waiting for their receiver, per tunnel room. */
   pendingTunnels: number;
+  /** Total bytes forwarded through one established tunnel, both directions.
+   *  Over this the relay closes both ends (ADR-006 Decision 7). 0 = unlimited. */
+  tunnelQuotaBytes: number;
+  /** Forwarded tunnel bytes per client IP per UTC day; a new tunnel from an
+   *  over-budget address is refused at upgrade (existing ones keep running).
+   *  0 = unlimited. */
+  dailyBytesPerIp: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -44,6 +51,11 @@ export const DEFAULT_LIMITS: Limits = {
   trustCloudflare: false,
   tunnels: false,
   pendingTunnels: 4,
+  // WHY: 0 = unlimited by default — transfers have no resume, so a quota
+  // that trips mid-folder is a guaranteed failure for self-hosters. Set
+  // limits via YON_TUNNEL_QUOTA / YON_TUNNEL_DAILY_BYTES where wanted.
+  tunnelQuotaBytes: 0, // per tunnel, both directions
+  dailyBytesPerIp: 0, // per address per UTC day
 };
 
 type Data = {
@@ -62,6 +74,10 @@ type Data = {
   tunnelRooms?: Set<string>;
   /** Tunnel sockets, before they join: the knock expiry. */
   timer?: ReturnType<typeof setTimeout>;
+  /** Tunnel sockets, once joined: bytes received from this end and forwarded
+   *  (so the pair's totals live on either end's close), and the join time. */
+  tunIn?: number;
+  tunStart?: number;
 };
 type Socket = ServerWebSocket<Data>;
 type Room = { computer: Socket; phones: Map<number, Socket> };
@@ -74,6 +90,8 @@ export const CLOSE = {
   noComputer: 4004,
   tooFast: 4008,
   full: 4009,
+  /** A tunnel blew through its byte quota; both ends get this. */
+  quota: 4010,
 } as const;
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -96,6 +114,11 @@ export function roomOf(secretHex: string): string {
   return new Bun.CryptoHasher("sha256").update(Buffer.from(secretHex, "hex")).digest("hex");
 }
 
+/** UTC calendar day of a timestamp — the rollover key for per-day budgets. */
+export function dayOf(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 10);
+}
+
 export type RelayServer = Server<Data>;
 
 export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup?: Backup): RelayServer {
@@ -111,6 +134,21 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
   // desktop that knocked ignores its own nonce.
   const tunnelRegs = new Map<string, Set<Socket>>();
   const tunnels = new Map<string, Map<string, { sender: Socket; timer: ReturnType<typeof setTimeout> }>>();
+  // Bytes forwarded per tunnel room (both directions) against the quota, and
+  // forwarded bytes per address per UTC day against the daily budget.
+  const tunnelBytes = new Map<string, number>();
+  const daily = new Map<string, { day: string; bytes: number }>();
+  const overDaily = (ip: string): boolean => {
+    if (!limits.dailyBytesPerIp) return false;
+    const e = daily.get(ip);
+    return (e && e.day === dayOf(Date.now()) ? e.bytes : 0) >= limits.dailyBytesPerIp;
+  };
+  const bumpDaily = (ip: string, n: number) => {
+    const day = dayOf(Date.now());
+    const e = daily.get(ip);
+    if (e && e.day === day) e.bytes += n;
+    else daily.set(ip, { day, bytes: n });
+  };
   const regAdd = (room: string, ws: Socket) => {
     let set = tunnelRegs.get(room);
     if (!set) tunnelRegs.set(room, (set = new Set()));
@@ -169,6 +207,10 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
         if (t) {
           // WHY: same answer for "no such pair" and "receiver offline".
           if (!tunnelRegs.get(t[1])?.size) return new Response("Computer offline", { status: 404 });
+          // Budget refusal happens at upgrade time: existing tunnels keep
+          // running (simpler, and matches how the per-second cap behaves);
+          // only new tunnels are turned away until the UTC day rolls over.
+          if (overDaily(ip)) return new Response("Daily tunnel budget exhausted", { status: 429 });
           if ((tunnels.get(t[1])?.size ?? 0) >= limits.pendingTunnels) return new Response("Full", { status: 503 });
           if (server.upgrade(req, { data: { ...base, role: "tunnel", room: t[1], nonce: t[2], id: 0 } })) return;
           return new Response("WebSocket only", { status: 426 });
@@ -189,6 +231,12 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
       maxPayloadLength: limits.maxFrame,
       idleTimeout: limits.idleSeconds,
       closeOnBackpressureLimit: true,
+      // WHY: this serve-level cap cuts a peer whose reads stall. The real
+      // flow control lives inside the tunnel: the two desktops run TLS and
+      // their own credit window (8 MiB in flight, ADR-006 Decision 5) end to
+      // end, so neither can outrun the other's reader by more than one
+      // window. The relay stays a dumb pipe; this is only the safety net.
+      backpressureLimit: 4 << 20,
       open(ws) {
         perIp.set(ws.data.ip, (perIp.get(ws.data.ip) ?? 0) + 1);
         if (ws.data.role === "computer") {
@@ -234,6 +282,19 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
                 ws.data.peer.send(msg);
               } catch {
                 /* peer just closed; its close handler ends this side too */
+                return;
+              }
+              // Quotas ride on forwarding only (knocks/nudges are text).
+              ws.data.tunIn! += size;
+              tunnelBytes.set(ws.data.room!, (tunnelBytes.get(ws.data.room!) ?? 0) + size);
+              bumpDaily(ws.data.ip, size);
+              if (limits.tunnelQuotaBytes && tunnelBytes.get(ws.data.room!)! > limits.tunnelQuotaBytes) {
+                tunnelBytes.delete(ws.data.room!);
+                const peer = ws.data.peer;
+                peer.data.peer = undefined;
+                ws.data.peer = undefined;
+                ws.close(CLOSE.quota, "quota exceeded");
+                peer.close(CLOSE.quota, "quota exceeded");
               }
             }
             return;
@@ -250,6 +311,10 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
             tunnels.get(ws.data.room!)!.delete(ws.data.nonce!);
             pend.sender.data.peer = ws;
             ws.data.peer = pend.sender;
+            pend.sender.data.tunIn = 0;
+            ws.data.tunIn = 0;
+            pend.sender.data.tunStart = ws.data.tunStart = Date.now();
+            tunnelBytes.set(ws.data.room!, 0);
             return;
           }
           // The first T-holder: the knock. Prove first, then nudge — a client
@@ -300,7 +365,7 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
           room.phones.get(id)?.send(msg.subarray(4));
         }
       },
-      close(ws) {
+      close(ws, code, reason) {
         clearTimeout(ws.data.authTimer);
         const left = (perIp.get(ws.data.ip) ?? 1) - 1;
         if (left > 0) perIp.set(ws.data.ip, left);
@@ -321,6 +386,14 @@ export function startRelay(port: number, limits: Limits = DEFAULT_LIMITS, backup
             tunnels.get(ws.data.room!)!.delete(ws.data.nonce!);
           } else if (ws.data.peer) {
             const peer = ws.data.peer;
+            tunnelBytes.delete(ws.data.room!);
+            // One line per finished/failed tunnel: bytes each way + duration,
+            // counted from whichever end closed first.
+            const ms = Date.now() - (ws.data.tunStart ?? Date.now());
+            console.log(
+              `tunnel room=${ws.data.room} rx=${ws.data.tunIn} tx=${peer.data.tunIn} ms=${ms} ` +
+                `code=${code} reason="${reason}"`,
+            );
             peer.data.peer = undefined;
             peer.close(CLOSE.peerGone, "peer left");
           }
@@ -343,10 +416,16 @@ if (import.meta.main) {
   if (db && !process.env.YON_BACKUP_ORIGIN) throw new Error("YON_BACKUP_DB is set but YON_BACKUP_ORIGIN is not");
   const backup = db ? openBackup(db, { ...DEFAULT_BACKUP_LIMITS, origin: process.env.YON_BACKUP_ORIGIN! }) : undefined;
   const tunnels = process.env.YON_TUNNEL === "1";
-  const server = startRelay(
-    port,
-    { ...DEFAULT_LIMITS, trustCloudflare: process.env.TRUST_CLOUDFLARE === "1", tunnels },
-    backup,
-  );
+  const quota = Number(process.env.YON_TUNNEL_QUOTA);
+  const dailyBytes = Number(process.env.YON_TUNNEL_DAILY_BYTES);
+  const server = startRelay(port, {
+    ...DEFAULT_LIMITS,
+    trustCloudflare: process.env.TRUST_CLOUDFLARE === "1",
+    tunnels,
+    // 0 = unlimited; unset, non-numeric, or negative keeps the default
+    // (a negative would make every byte budget look exhausted).
+    ...(Number.isFinite(quota) && quota >= 0 ? { tunnelQuotaBytes: quota } : {}),
+    ...(Number.isFinite(dailyBytes) && dailyBytes >= 0 ? { dailyBytesPerIp: dailyBytes } : {}),
+  }, backup);
   console.log(`Yon relay listening on :${server.port}${backup ? ", backup on" : ""}${tunnels ? ", tunnels on" : ""}`);
 }

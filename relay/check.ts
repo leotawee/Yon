@@ -3,11 +3,16 @@
 // and a 1 MiB frame each way (the size Yon Link chunks use).
 //
 //   bun relay/check.ts wss://relay.example.com
+//   bun relay/check.ts wss://relay.example.com --sustained   (+ tunnel benchmark)
+//
+// The benchmark is measurement only — it reports MiB/s and makes no promise
+// about it; the relay's own 64 MiB/s per-connection cap is an upper bound.
 import { roomOf } from "./relay";
 
+const sustained = process.argv.includes("--sustained");
 const base = (process.argv[2] ?? "").replace(/\/+$/, "");
 if (!/^wss?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(base)) {
-  console.error("usage: bun relay/check.ts wss://relay.example.com");
+  console.error("usage: bun relay/check.ts wss://relay.example.com [--sustained]");
   process.exit(2);
 }
 
@@ -66,4 +71,72 @@ await step("unknown room refused", async () => {
 });
 phone.close();
 computer.close();
+
+// --- Sustained benchmark (ADR-006 Decision 7): push 64 MiB through a tunnel
+// pair, one 1 MiB chunk in flight, echo-confirmed. Needs YON_TUNNEL=1 on the
+// relay; otherwise it reports the skip and the check still passes.
+if (sustained) {
+  const MIB = 1024 * 1024;
+  const TOTAL_MIB = 64;
+  await step("sustained 64 MiB through a tunnel pair", async () => {
+    const secret = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const t = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const nonce = hex(crypto.getRandomValues(new Uint8Array(8)));
+    const comp = await open(`${base}/computer`);
+    try {
+      comp.send(secret);
+      if ((await next(comp)) !== roomOf(secret)) throw new Error("relay confirmed a different room");
+      comp.send(`reg ${t}`);
+      const sender = await open(`${base}/tunnel/${roomOf(t)}/${nonce}`);
+      try {
+        sender.send(t); // prove, then the relay files the knock and nudges
+        await next(comp); // the nudge proves the knock was filed
+        const receiver = await open(`${base}/tunnel/${roomOf(t)}/${nonce}`);
+        try {
+          receiver.send(t); // join
+          const chunk = crypto.getRandomValues(new Uint8Array(MIB));
+          // Pace under the relay's 64 MiB/s per-connection cap so a fast
+          // link measures the pipe, not the cap's close.
+          let wStart = performance.now();
+          let wBytes = 0;
+          const pace = async (n: number) => {
+            const now = performance.now();
+            if (now - wStart >= 1000) {
+              wStart = now;
+              wBytes = 0;
+            }
+            wBytes += n;
+            if (wBytes > 48 * MIB) {
+              const wait = 1000 - (now - wStart);
+              if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+              wStart = performance.now();
+              wBytes = n;
+            }
+          };
+          let echoed = 0;
+          receiver.onmessage = () => echoed++;
+          const t0 = performance.now();
+          for (let i = 0; i < TOTAL_MIB; i++) {
+            await pace(MIB);
+            sender.send(chunk);
+            const { promise, reject, resolve } = Promise.withResolvers<void>();
+            const fail = setTimeout(() => reject(new Error("echo stalled")), 30_000);
+            const tick = () =>
+              echoed > i ? (clearTimeout(fail), resolve()) : setTimeout(tick, 5);
+            tick();
+            await promise;
+          }
+          const secs = (performance.now() - t0) / 1000;
+          console.log(`     ${TOTAL_MIB} MiB each way in ${secs.toFixed(2)} s (${Math.round(TOTAL_MIB / secs)} MiB/s)`);
+        } finally {
+          receiver.close();
+        }
+      } finally {
+        sender.close();
+      }
+    } finally {
+      comp.close();
+    }
+  });
+}
 console.log("relay OK");

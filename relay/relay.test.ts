@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { CLOSE, DEFAULT_LIMITS, type Limits, type RelayServer, limitKey, roomOf, startRelay } from "./relay";
+import { CLOSE, DEFAULT_LIMITS, type Limits, type RelayServer, dayOf, limitKey, roomOf, startRelay } from "./relay";
 
 const SECRET = "ab".repeat(32);
 const OTHER = "cd".repeat(32);
@@ -306,4 +306,37 @@ test("closing one end closes the other", async () => {
   const d = await dial(base);
   d.ws.close();
   expect(await s.closedWith()).toBe(CLOSE.peerGone);
+});
+test("a tunnel that blows its quota closes both ends", async () => {
+  const base = start({ tunnels: true, tunnelQuotaBytes: 5, bytesPerSecond: 1 << 20 });
+  const c = await registering(base);
+  const s = await knock(base, NONCE, c);
+  const d = await dial(base);
+  s.ws.send(bytes(1, 2, 3)); // 3 bytes, under the quota
+  expect([...((await d.next()) as Uint8Array)]).toEqual([1, 2, 3]);
+  s.ws.send(bytes(4, 5, 6)); // 6 bytes total, over it
+  expect(await s.closedWith()).toBe(CLOSE.quota);
+  expect(await d.closedWith()).toBe(CLOSE.quota);
+  // The room's counters went with it: a fresh knock is admitted again.
+  expect((await tunnelFetch(base, "aa".repeat(8))).status).not.toBe(429);
+});
+
+test("daily budget refuses new tunnels but existing ones keep running", async () => {
+  const base = start({ tunnels: true, dailyBytesPerIp: 4 });
+  const c = await registering(base);
+  const s = await knock(base, NONCE, c);
+  const d = await dial(base);
+  s.ws.send(bytes(1, 2, 3, 4, 5)); // pushes this IP over the daily budget
+  expect([...((await d.next()) as Uint8Array)]).toEqual([1, 2, 3, 4, 5]);
+  // The established tunnel is not cut — refusal is upgrade-time only.
+  s.ws.send(bytes(9));
+  expect([...((await d.next()) as Uint8Array)]).toEqual([9]);
+  // New tunnels from the same address wait for the next UTC day.
+  expect((await tunnelFetch(base, "aa".repeat(8))).status).toBe(429);
+});
+
+test("the daily budget rolls over on UTC midnight", () => {
+  expect(dayOf(Date.UTC(2026, 11, 31, 23, 59, 59))).toBe("2026-12-31");
+  expect(dayOf(Date.UTC(2027, 0, 1, 0, 0, 0))).toBe("2027-01-01");
+  expect(dayOf(0)).toBe("1970-01-01");
 });

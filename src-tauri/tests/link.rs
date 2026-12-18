@@ -497,6 +497,7 @@ async fn serve_page_for_browser() {
             secret,
             CHUNK + 64,
             |s| println!("relay: {s:?}"),
+            yon_lib::link::remote::TunnelHooks::disabled(),
         ));
         let host = relay
             .split("://")
@@ -1004,6 +1005,7 @@ mod relay {
             [0x5a; 32],
             CHUNK + 64,
             move |s| seen.lock().unwrap().push(s),
+            remote::TunnelHooks::disabled(),
         ));
         let (mut ws, secret) = relay.await.unwrap();
         assert_eq!(secret, hex(&[0x5a; 32]));
@@ -1081,6 +1083,7 @@ mod relay {
             [0x5a; 32],
             CHUNK + 64,
             move |s| seen.lock().unwrap().push(s),
+            remote::TunnelHooks::disabled(),
         ));
         let _ = relay.await.unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;

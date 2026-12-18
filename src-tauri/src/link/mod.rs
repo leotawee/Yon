@@ -15,6 +15,7 @@ pub mod outbox;
 pub mod push;
 pub mod push_send;
 pub mod remote;
+pub mod tunnel;
 
 use crate::client::{OutFile, SendOutcome, SendStatus};
 use crate::identity::Fingerprint;

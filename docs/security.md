@@ -11,6 +11,7 @@ How Yon protects your files, and where it doesn't. Threat models and decisions: 
 - Received files are marked as downloaded (macOS quarantine, Windows Mark-of-the-Web), so the OS still checks them when opened.
 - Yon only accepts connections from private network addresses.
 - While Yon is running (including in the menu bar or tray) it listens on your local network for requests. Quit it when you don't want to receive anything.
+- **Across networks (paired computers, 0.2.10).** Two computers you explicitly paired can also reach each other through the Yon relay. A knock only gets as far as the accept dialog: the pairing proves the sender may *ask*, and the dialog still decides (unless that device is on your Always accept list). The relay forwards encrypted bytes only — it sees sizes and timing, never contents, and it cannot pose as either side (both ends pin each other's device code from the pairing). The pair code you paste between computers is a secret: treat it like a password.
 
 ## On your computer
 

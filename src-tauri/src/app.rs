@@ -5,15 +5,15 @@
 //! and sizes to display.
 
 use crate::autostart;
-use crate::client::{self, OutFile, SendOutcome, SendStatus, Target};
+use crate::client::{self, OutFile, SendOutcome, SendStatus, Target, Transport};
 use crate::discovery::{Device, Discovery};
-use crate::identity::{parse_fingerprint, short_fingerprint, Identity};
+use crate::identity::{parse_fingerprint, short_fingerprint, Fingerprint, Identity};
 use crate::link::outbox::OfferEvents;
 use crate::link::remote::{self, RemoteStatus};
-use crate::link::{self, Link, LinkLimits, Phone, LINK_PORT};
+use crate::link::{self, tunnel, Link, LinkLimits, Phone, LINK_PORT};
 use crate::protocol::{hex, unhex};
 use crate::server::{self, Decision, IncomingRequest, Limits, Receiver, ReceiverUi, RecvOutcome};
-use crate::settings::{self, Settings};
+use crate::settings::{self, PairedComputer, Settings};
 use crate::update::{UpdateDto, UpdateProgressDto};
 use crate::{platform, transfer, Throttle};
 use serde::Serialize;
@@ -63,6 +63,9 @@ pub struct AppState {
     /// Relay connection (ADR-003) and the URL it was started with.
     remote_task: Mutex<Option<(JoinHandle<()>, String)>>,
     remote_status: Arc<Mutex<Option<RemoteStatus>>>,
+    /// Bumped when the paired computers changed: the relay session
+    /// re-registers its tunnel rooms without a reconnect (ADR-006).
+    tunnel_bump: tokio::sync::watch::Sender<()>,
     /// The pending-pairing expiry loop is running. Changed only while the
     /// settings lock is held, so a new pending pairing can't be missed.
     expiry_running: AtomicBool,
@@ -585,6 +588,7 @@ pub fn setup(app: &AppHandle) -> Result<AppState, String> {
         link_error: Mutex::new(None),
         remote_task: Mutex::new(None),
         remote_status: Arc::new(Mutex::new(None)),
+        tunnel_bump: tokio::sync::watch::channel(()).0,
         expiry_running: AtomicBool::new(false),
         update: Mutex::new(None),
         updating: AtomicBool::new(false),
@@ -700,18 +704,30 @@ impl AppState {
         self.link.online_phones().iter().map(|p| hex(p)).collect()
     }
 
-    /// Run the relay connection only while it's on, configured, and there
-    /// are phones to serve; restart it when the relay address changes.
+    /// The paired computers changed: make the relay session re-register its
+    /// tunnel rooms now (ADR-006) instead of waiting for a reconnect.
+    fn bump_tunnel_regs(&self) {
+        let _ = self.tunnel_bump.send(());
+    }
+
+    /// Run the relay connection only while it's on, configured, and there is
+    /// something to serve — paired phones, or paired computers whose relay
+    /// matches (their tunnel rooms register here, ADR-006); restart it when
+    /// the relay address changes.
     fn sync_remote(&self, have_phones: bool) {
-        let (on, url, secret) = {
+        let (on, url, secret, have_computers) = {
             let s = self.settings.lock().expect("lock");
+            let url = settings::effective_relay(&s).unwrap_or_default();
             (
                 s.remote,
-                settings::effective_relay(&s).unwrap_or_default(),
+                url.clone(),
                 crate::protocol::unhex::<32>(&s.room_secret),
+                s.computers
+                    .iter()
+                    .any(|c| !c.relay.is_empty() && c.relay == url),
             )
         };
-        let wanted = secret.filter(|_| on && have_phones && !url.is_empty());
+        let wanted = secret.filter(|_| on && (have_phones || have_computers) && !url.is_empty());
         let mut task = self.remote_task.lock().expect("lock");
         let running_here = task.as_ref().is_some_and(|(_, u)| *u == url);
         if wanted.is_some() && running_here {
@@ -725,6 +741,7 @@ impl AppState {
             return;
         };
         let (app, status) = (self.app.clone(), self.remote_status.clone());
+        let (secrets_app, text_app) = (app.clone(), app.clone());
         let handle = tauri::async_runtime::spawn(remote::run(
             self.link.clone(),
             url.clone(),
@@ -733,6 +750,36 @@ impl AppState {
             move |st| {
                 *status.lock().expect("lock") = Some(st.clone());
                 let _ = app.emit("remote-status", st);
+            },
+            remote::TunnelHooks {
+                // The room list is re-read on every (re)connect; changes in
+                // between come in through `bump_tunnel_regs`.
+                secrets: {
+                    let url = url.clone();
+                    Arc::new(move || {
+                    let Some(state) = secrets_app.try_state::<AppState>() else {
+                        return Vec::new();
+                    };
+                    let s = state.settings.lock().expect("lock");
+                    s.computers
+                        .iter()
+                        .filter(|c| !c.relay.is_empty() && c.relay == url)
+                        .filter(|c| crate::protocol::unhex::<32>(&c.tunnel_secret).is_some())
+                        .map(|c| c.tunnel_secret.clone())
+                        .collect()
+                })
+            },
+                on_text: Arc::new(move |text| {
+                    let Some(state) = text_app.try_state::<AppState>() else {
+                        return;
+                    };
+                    let (computers, receiver) = {
+                        let s = state.settings.lock().expect("lock");
+                        (s.computers.clone(), state.receiver.clone())
+                    };
+                    tunnel::handle_relay_text(text, &computers, &receiver, tunnel::global_nonces());
+                }),
+                bump: self.tunnel_bump.subscribe(),
             },
         ));
         *task = Some((handle, url));
@@ -1036,7 +1083,7 @@ pub fn send(
     }
     // A paired computer seen on the LAN is still sent to directly — that
     // path is faster than any tunnel (ADR-006).
-    let device = match state
+    let via = match state
         .devices
         .lock()
         .expect("lock")
@@ -1044,27 +1091,55 @@ pub fn send(
         .find(|d| d.id == device_id)
         .cloned()
     {
-        Some(d) => d,
-        None if state
-            .settings
-            .lock()
-            .expect("lock")
-            .computers
-            .iter()
-            .any(|c| c.id == device_id) =>
-        {
-            // The tunnel stream itself is wired up in ADR-006 step 4;
-            // client::Target::Tunnel already has the transport arm for it.
-            return Err(
-                "That computer isn't reachable on this network — the tunnel isn't wired up yet"
-                    .into(),
-            );
+        Some(d) => {
+            if !d.compatible {
+                return Err(
+                    "That device runs an incompatible Yon version — update both devices".into(),
+                );
+            }
+            Via::Lan(
+                d.addrs.iter().copied().map(SocketAddr::V4).collect(),
+                d.fingerprint,
+            )
         }
-        None => return Err("That device is no longer available".into()),
+        None => {
+            let computer = state
+                .settings
+                .lock()
+                .expect("lock")
+                .computers
+                .iter()
+                .find(|c| c.id == device_id)
+                .cloned();
+            let Some(computer) = computer else {
+                return Err("That device is no longer available".into());
+            };
+            let (remote_on, relay) = {
+                let s = state.settings.lock().expect("lock");
+                (s.remote, settings::effective_relay(&s))
+            };
+            // A tunnel only runs with "Reach from anywhere" on, and only for
+            // the relay this pair was made for (ADR-006).
+            if !remote_on || relay.is_none() {
+                return Err(
+                    "Turn on \"Reach from anywhere\" to reach computers over the internet".into(),
+                );
+            }
+            if computer.relay.is_empty() {
+                return Err(
+                    "This pairing has no relay — pair the computers again with \"Reach from anywhere\" on"
+                        .into(),
+                );
+            }
+            if computer.relay.as_str() != relay.unwrap().as_str() {
+                return Err("This pairing was made for a different relay — pair the computers again".into());
+            }
+            let Some(fp) = parse_fingerprint(&computer.id) else {
+                return Err("That pairing record is corrupt — pair the computers again".into());
+            };
+            Via::Tunnel(computer, fp)
+        }
     };
-    if !device.compatible {
-        return Err("That device runs an incompatible Yon version — update both devices".into());
-    }
     // Checked the device first so a bad pick doesn't cost the user their
     // selection; from here the transfer owns the file list.
     let files = state
@@ -1082,13 +1157,33 @@ pub fn send(
         .insert(id, cancel.clone());
     let identity = state.identity.clone();
     let name = state.settings.lock().expect("lock").device_name.clone();
-    let target = Target::tcp(
-        device.addrs.iter().copied().map(SocketAddr::V4).collect(),
-        device.fingerprint,
-    );
+    let my_fp = state.identity.id_hex();
 
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
+        // Dialing a tunnel takes visible time; say we're connecting first
+        // (the LAN path's first status comes from client::send itself).
+        let _ = emitter.emit(
+            "send-status",
+            SendStatusDto { id, status: SendStatus::Connecting },
+        );
+        let target = match via {
+            Via::Lan(addrs, fp) => Target::tcp(addrs, fp),
+            // Dial through the relay tunnel; the pinned-key TLS handshake
+            // then runs over it unchanged (ADR-006).
+            Via::Tunnel(computer, fp) => {
+                match tunnel::knock_and_stream(&computer, &my_fp).await {
+                    Ok(stream) => Target {
+                        fingerprint: fp,
+                        transport: Transport::Tunnel(Box::new(stream)),
+                    },
+                    Err(e) => {
+                        finish_send(&emitter, id, SendOutcome::Failed { reason: e });
+                        return;
+                    }
+                }
+            }
+        };
         let result = client::send(
             &identity,
             &name,
@@ -1101,12 +1196,24 @@ pub fn send(
             },
         )
         .await;
-        if let Some(state) = app.try_state::<AppState>() {
-            state.outgoing.lock().expect("lock").remove(&id);
-        }
-        let _ = app.emit("send-finished", SendFinishedDto { id, result });
+        finish_send(&emitter, id, result);
     });
     Ok(id)
+}
+
+/// How `send` reaches its target: over the LAN, or through the relay tunnel
+/// of a paired computer (ADR-006).
+enum Via {
+    Lan(Vec<SocketAddr>, Fingerprint),
+    Tunnel(PairedComputer, Fingerprint),
+}
+
+/// Report a transfer's end to the UI and free its cancel slot.
+fn finish_send(app: &AppHandle, id: u64, result: SendOutcome) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.outgoing.lock().expect("lock").remove(&id);
+    }
+    let _ = app.emit("send-finished", SendFinishedDto { id, result });
 }
 
 /// Computer → phone over Yon Link: the phone's page picks the offer up.
@@ -1491,6 +1598,7 @@ pub fn pair_computer_accept(
             .map_err(|e| format!("Could not save settings: {e}"))?;
         settings::computer_confirm_code(&parsed.tunnel_secret, &parsed.fp, &state.identity.id_hex())
     };
+    state.bump_tunnel_regs();
     Ok(PairComputerAcceptDto { confirm_code: confirm, settings: state.settings_dto() })
 }
 
@@ -1538,6 +1646,7 @@ pub fn pair_computer_confirm(
         s.save(&state.data_dir)
             .map_err(|e| format!("Could not save settings: {e}"))?;
     }
+    state.bump_tunnel_regs();
     Ok(state.settings_dto())
 }
 
@@ -1567,6 +1676,7 @@ pub fn forget_computer(state: State<'_, AppState>, id: String) -> Result<Setting
         s.save(&state.data_dir)
             .map_err(|e| format!("Could not save settings: {e}"))?;
     }
+    state.bump_tunnel_regs();
     Ok(state.settings_dto())
 }
 

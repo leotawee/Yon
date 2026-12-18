@@ -213,7 +213,8 @@ src-tauri/tests/     end-to-end tests: transfers over TLS, a fake phone over Yon
 ## Roadmap
 
 - **Next:** send text and the clipboard, transfer history.
-- **Later:** transfers across networks (via [iroh](https://iroh.computer)), optional LocalSend compatibility, native mobile apps.
+- **Done in 0.2.10:** transfers between paired computers across networks, through the Yon relay ([ADR-006](docs/adr/ADR-006-desktop-relay-tunnel.md)).
+- **Later:** optional LocalSend compatibility, native mobile apps.
 
 ## License
 

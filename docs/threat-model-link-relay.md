@@ -23,6 +23,9 @@ Link protocol itself is covered by threat-model-yon-link.md.
 | Threat | STRIDE | Mitigation |
 | ------ | ------ | ---------- |
 | Relay reads or changes files | I/T | Every request/reply AEAD-sealed with the per-session key from K; relay only forwards bytes |
+| Desktop tunnel: holder of a pair code pairs or knocks | S | The pair code carries the per-pair secret T — treat it like a password. The phone-room secret R never travels to another computer, so a leaked pair code can't kick phones offline; forgetting the pairing kills T. Tunnels are off unless the relay enables them (`YON_TUNNEL=1`) |
+| Desktop tunnel: relay or a knock-URL reader poses as a peer | S/I | After T is proven, the two desktops run their own mutual TLS *inside* the tunnel and pin each other's device code from the pairing — the relay (and anyone holding only the room id, which appears in knock URLs) forwards bytes but cannot read, alter, or originate a transfer; a non-paired fingerprint is declined before any dialog |
+| Desktop tunnel: relay used as bulk bandwidth | D | Per-tunnel byte quota and daily per-IP budget (defaults unlimited — self-hosters set `YON_TUNNEL_QUOTA`/`YON_TUNNEL_DAILY_BYTES`), knock caps, auth timers, credit-window flow control between the desktops so a slow receiver can't balloon relay memory |
 | Stranger joins a room and talks to the computer | S | Room id alone gets nothing: `/hello` needs a known pair id, everything after needs K |
 | Someone takes over a room to pose as the computer | S/D | Serving a room needs `R` with `SHA-256(R)` = room id; one computer per room; phones verify every reply with K anyway |
 | Relay used as free bandwidth / flood | D | Frame size cap (≈1.1 MiB), per-connection and per-IP rate limits, connection caps, idle timeouts, rooms exist only while a computer is connected |

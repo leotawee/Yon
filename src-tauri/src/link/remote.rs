@@ -92,8 +92,35 @@ pub async fn handle_frame(link: &Link, frame: &[u8], max_body: usize) -> Option<
     Some(out)
 }
 
-trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
+pub(crate) trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
+
+/// Tunnel support on the relay connection (ADR-006): which pairs to register
+/// as `reg <T>`, what to do with relay text frames (nudges), and when the
+/// pair list changed.
+#[derive(Clone)]
+pub struct TunnelHooks {
+    /// Tunnel secrets (hex) to register on this relay with `reg <T>`;
+    /// re-read on every connect so reconnects pick up current pairs.
+    pub secrets: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+    /// Called for every text frame after the room confirmation — the only
+    /// text a relay sends a computer is a tunnel nudge.
+    pub on_text: Arc<dyn Fn(&str) + Send + Sync>,
+    /// The paired computers changed: re-register the room list now.
+    pub bump: tokio::sync::watch::Receiver<()>,
+}
+
+impl TunnelHooks {
+    /// No tunnel support: register nothing, ignore text frames.
+    pub fn disabled() -> Self {
+        let (_, rx) = tokio::sync::watch::channel(());
+        Self {
+            secrets: Arc::new(Vec::new),
+            on_text: Arc::new(|_| {}),
+            bump: rx,
+        }
+    }
+}
 
 /// Keep a connection to the relay open until the task is aborted,
 /// reconnecting with backoff. `relay` is e.g. `wss://relay.example.com`.
@@ -103,12 +130,13 @@ pub async fn run(
     secret: [u8; 32],
     max_body: usize,
     on_status: impl Fn(RemoteStatus) + Send + Sync + 'static,
+    tunnel: TunnelHooks,
 ) {
     let mut backoff = Duration::from_secs(1);
     loop {
         on_status(RemoteStatus::Connecting);
         let started = std::time::Instant::now();
-        let err = session(&link, &relay, &secret, max_body, &on_status)
+        let err = session(&link, &relay, &secret, max_body, &on_status, &tunnel)
             .await
             .unwrap_err();
         eprintln!("[yon] relay: {err}");
@@ -121,10 +149,12 @@ pub async fn run(
     }
 }
 
-type Ws = tokio_tungstenite::WebSocketStream<Box<dyn Io>>;
+pub(crate) type Ws = tokio_tungstenite::WebSocketStream<Box<dyn Io>>;
 
-async fn connect(relay: &str) -> Result<Ws, String> {
-    let url = format!("{}/computer", relay.trim_end_matches('/'));
+/// Dial the relay and return the WebSocket. `path` starts with `/`; the
+/// tunnel route (ADR-006) reuses this dial.
+pub(crate) async fn connect_at(relay: &str, path: &str) -> Result<Ws, String> {
+    let url = format!("{}{path}", relay.trim_end_matches('/'));
     let req = url
         .as_str()
         .into_client_request()
@@ -175,16 +205,17 @@ async fn connect(relay: &str) -> Result<Ws, String> {
     Ok(ws)
 }
 
-/// One connection: prove the room, then serve frames until it drops.
-/// Always ends with an error (the reason it dropped).
+/// One connection: prove the room, register the tunnel rooms, then serve
+/// frames until it drops. Always ends with an error (the reason it dropped).
 async fn session(
     link: &Arc<Link>,
     relay: &str,
     secret: &[u8; 32],
     max_body: usize,
     on_status: &(impl Fn(RemoteStatus) + Send + Sync),
+    tunnel: &TunnelHooks,
 ) -> Result<(), String> {
-    let mut ws = connect(relay).await?;
+    let mut ws = connect_at(relay, "/computer").await?;
     ws.send(Message::Text(hex(secret).into()))
         .await
         .map_err(|e| format!("relay: {e}"))?;
@@ -199,6 +230,10 @@ async fn session(
 
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::channel::<Message>(IN_FLIGHT);
+    // Register every paired computer's tunnel room (ADR-006). Re-done on
+    // every reconnect, so a changed pair list is picked up automatically;
+    // a `bump` re-registers without a reconnect.
+    register(&tx, tunnel).await;
     let writer = tokio::spawn(async move {
         let mut ping = tokio::time::interval(PING_EVERY);
         loop {
@@ -212,11 +247,25 @@ async fn session(
         }
     });
     let slots = Arc::new(Semaphore::new(IN_FLIGHT));
+    let mut bump = tunnel.bump.clone();
+    let mut regs_open = true;
     let result = loop {
-        let msg = match stream.next().await {
-            Some(Ok(m)) => m,
-            Some(Err(e)) => break Err(format!("relay: {e}")),
-            None => break Err("relay closed the connection".into()),
+        let msg = tokio::select! {
+            m = stream.next() => match m {
+                Some(Ok(m)) => m,
+                Some(Err(e)) => break Err(format!("relay: {e}")),
+                None => break Err("relay closed the connection".into()),
+            },
+            changed = bump.changed(), if regs_open => match changed {
+                Ok(()) => {
+                    register(&tx, tunnel).await;
+                    continue;
+                }
+                Err(_) => {
+                    regs_open = false; // watch sender gone: nudges still arrive
+                    continue;
+                }
+            },
         };
         match msg {
             Message::Binary(frame) => {
@@ -231,10 +280,21 @@ async fn session(
                     drop(slot);
                 });
             }
+            // Tunnel nudges (ADR-006) are the only text after the confirm.
+            Message::Text(t) => (tunnel.on_text)(t.as_str()),
             Message::Close(_) => break Err("relay closed the connection".into()),
             _ => {}
         }
     };
     writer.abort();
     result
+}
+
+/// Send `reg <T>` for every pair this relay should nudge us about (ADR-006).
+/// The relay re-checks SHA-256(T) and never stores T.
+async fn register(tx: &mpsc::Sender<Message>, tunnel: &TunnelHooks) {
+    for t in (tunnel.secrets)() {
+        let msg = Message::Text(format!("reg {t}").into());
+        let _ = tx.send(msg).await;
+    }
 }
