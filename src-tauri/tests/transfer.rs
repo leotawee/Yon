@@ -28,7 +28,7 @@ struct TestUi {
 }
 
 impl ReceiverUi for TestUi {
-    fn ask(&self, req: IncomingRequest) -> oneshot::Receiver<Decision> {
+    fn ask(&self, req: IncomingRequest, _from_tunnel: bool) -> oneshot::Receiver<Decision> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         *self.last_request.lock().unwrap() = Some(req);
         let (tx, rx) = oneshot::channel();
@@ -52,6 +52,7 @@ struct Env {
     ui: Arc<TestUi>,
     outcomes: mpsc::UnboundedReceiver<RecvOutcome>,
     target: Target,
+    addrs: Vec<std::net::SocketAddr>,
     sender: Identity,
     recv_dir: PathBuf,
     src_dir: PathBuf,
@@ -103,15 +104,14 @@ async fn setup(tag: &str, mode: Mode, limits: Limits) -> Env {
     let listener = server::bind(0).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(receiver.clone().serve(listener));
-    let target = Target {
-        addrs: vec![([127, 0, 0, 1], port).into()],
-        fingerprint: identity.fingerprint,
-    };
+    let addr: std::net::SocketAddr = ([127, 0, 0, 1], port).into();
+    let target = Target::tcp(vec![addr], identity.fingerprint);
     Env {
         receiver,
         ui,
         outcomes,
         target,
+        addrs: vec![addr],
         sender,
         recv_dir,
         src_dir,
@@ -142,7 +142,8 @@ async fn send(env: &Env, files: &[OutFile], cancel: Arc<Notify>) -> SendOutcome 
         &env.sender,
         "Tester",
         "macos",
-        &env.target,
+        // WHY: built fresh — `send` owns its Target and Env.target must stay.
+        Target::tcp(env.addrs.clone(), env.target.fingerprint),
         files,
         cancel,
         &mut |_| {},
@@ -288,13 +289,13 @@ async fn busy_while_dialog_open_and_sender_cancel_while_waiting() {
     let first = {
         let (sender_dir, target, files, cancel) = (
             env.root.join("id-send"),
-            env.target.clone(),
+            Target::tcp(env.addrs.clone(), env.target.fingerprint),
             files.clone(),
             cancel_first.clone(),
         );
         tokio::spawn(async move {
             let id = Identity::load_or_create(&sender_dir).unwrap();
-            client::send(&id, "A", "macos", &target, &files, cancel, &mut |_| {}).await
+            client::send(&id, "A", "macos", target, &files, cancel, &mut |_| {}).await
         })
     };
     while env.ui.asked.load(Ordering::SeqCst) == 0 {
@@ -344,7 +345,7 @@ async fn sender_cancel_mid_transfer_leaves_nothing() {
         &env.sender,
         "T",
         "macos",
-        &env.target,
+        Target::tcp(env.addrs.clone(), env.target.fingerprint),
         &files,
         cancel,
         &mut |s| {
@@ -395,15 +396,12 @@ async fn receiver_cancel_mid_transfer() {
 async fn wrong_pin_refuses_to_send() {
     let env = setup("pin", Mode::Accept, Limits::default()).await;
     let files = vec![make_file(&env.src_dir, "x.txt", b"x")];
-    let target = Target {
-        fingerprint: [9; 32],
-        ..env.target.clone()
-    };
+    let target = Target::tcp(env.addrs.clone(), [9; 32]);
     let out = client::send(
         &env.sender,
         "T",
         "macos",
-        &target,
+        target,
         &files,
         Arc::new(Notify::new()),
         &mut |_| {},
@@ -422,16 +420,16 @@ async fn falls_through_dead_and_wrong_candidates() {
     let closed_addr = closed.local_addr().unwrap();
     drop(closed);
     let other = setup("multinic-other", Mode::Accept, Limits::default()).await;
-    let target = Target {
-        addrs: vec![closed_addr, other.target.addrs[0], env.target.addrs[0]],
-        ..env.target.clone()
-    };
+    let target = Target::tcp(
+        vec![closed_addr, other.addrs[0], env.addrs[0]],
+        env.target.fingerprint,
+    );
     let files = vec![make_file(&env.src_dir, "x.txt", b"x")];
     let out = client::send(
         &env.sender,
         "T",
         "macos",
-        &target,
+        target,
         &files,
         Arc::new(Notify::new()),
         &mut |_| {},
@@ -452,7 +450,7 @@ async fn falls_through_dead_and_wrong_candidates() {
 /// Hand-rolled sender that misbehaves after Accept.
 async fn raw_send(env: &Env, declared: u64, body: &[u8], sha: &str) -> Frame {
     let cfg = env.sender.client_config(env.target.fingerprint).unwrap();
-    let tcp = tokio::net::TcpStream::connect(env.target.addrs[0])
+    let tcp = tokio::net::TcpStream::connect(env.addrs[0])
         .await
         .unwrap();
     let tls = tokio_rustls::TlsConnector::from(cfg)

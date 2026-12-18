@@ -581,6 +581,14 @@ pub fn validate_port(port: u16) -> Result<u16, &'static str> {
 /// A pending pairing that never proved its key is dropped after this.
 pub const PENDING_TTL: u64 = 15 * 60;
 
+/// A paired computer for this fingerprint? Pairing grants the right to ASK
+/// to send over a tunnel — never the right to skip the ask.
+pub fn has_paired_computer(computers: &[PairedComputer], fp: &Fingerprint) -> bool {
+    computers
+        .iter()
+        .any(|c| crate::identity::parse_fingerprint(&c.id).as_ref() == Some(fp))
+}
+
 /// True once a shown pairing code for another desktop is past its 15
 /// minutes — or stamped in the future by more than a minute (the clock
 /// moved back); never kept indefinitely.
@@ -1349,6 +1357,30 @@ mod tests {
         assert_eq!(s.computers.iter().filter(|c| c.name == "c3").count(), 1);
         s.remove_computer(&one(3).id);
         assert_eq!(s.computers.len(), MAX_COMPUTERS - 1);
+    }
+
+    #[test]
+    fn paired_computer_gate_matches_by_fingerprint() {
+        let fp = [0xabu8; 32];
+        let computers = vec![PairedComputer {
+            id: hex(&fp),
+            name: "Desk".into(),
+            tunnel_secret: "00".repeat(32),
+            relay: String::new(),
+            created: 1,
+        }];
+        assert!(has_paired_computer(&computers, &fp));
+        assert!(!has_paired_computer(&computers, &[0xcd; 32]));
+        assert!(!has_paired_computer(&[], &fp));
+        // Corrupt ids stored by hand never match.
+        let bad = vec![PairedComputer {
+            id: "zz".repeat(32),
+            name: "junk".into(),
+            tunnel_secret: "00".repeat(32),
+            relay: String::new(),
+            created: 1,
+        }];
+        assert!(!has_paired_computer(&bad, &fp));
     }
 
     #[test]

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::split;
+use tokio::io::{split, AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
 use tokio::time::timeout;
@@ -26,11 +26,34 @@ const CONNECTING_LIMIT: Duration = Duration::from_secs(15);
 /// Receiver auto-declines after 60s; allow for network slack.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(75);
 
-#[derive(Clone, Debug)]
+/// A combined `dyn AsyncRead + AsyncWrite` object isn't expressible (Rust
+/// only allows auto traits after the primary trait), so this names the pair.
+pub trait ByteStream: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<S: AsyncRead + AsyncWrite + Unpin + Send> ByteStream for S {}
+
 pub struct Target {
-    /// Tried in order until one both connects and proves the pinned key.
-    pub addrs: Vec<SocketAddr>,
     pub fingerprint: Fingerprint,
+    pub transport: Transport,
+}
+
+impl Target {
+    /// LAN target: addresses are tried in order until one both connects and
+    /// proves the pinned key.
+    pub fn tcp(addrs: Vec<SocketAddr>, fingerprint: Fingerprint) -> Self {
+        Self {
+            fingerprint,
+            transport: Transport::Tcp(addrs),
+        }
+    }
+}
+
+/// How the sender reaches the receiver.
+pub enum Transport {
+    /// Directly, over the local network.
+    Tcp(Vec<SocketAddr>),
+    /// Through the relay tunnel (ADR-006): the stream is already connected;
+    /// TLS with the same pinned key runs over it unchanged.
+    Tunnel(Box<dyn ByteStream>),
 }
 
 #[derive(Clone, Debug)]
@@ -75,7 +98,7 @@ pub async fn send(
     identity: &Identity,
     my_name: &str,
     my_os: &str,
-    target: &Target,
+    target: Target,
     files: &[OutFile],
     cancel: Arc<Notify>,
     on_status: &mut (dyn FnMut(SendStatus) + Send),
@@ -91,7 +114,7 @@ async fn run(
     identity: &Identity,
     my_name: &str,
     my_os: &str,
-    target: &Target,
+    target: Target,
     files: &[OutFile],
     on_status: &mut (dyn FnMut(SendStatus) + Send),
 ) -> SendOutcome {
@@ -100,12 +123,19 @@ async fn run(
         Ok(c) => c,
         Err(e) => return failed(e),
     };
-    let tls = match timeout(CONNECTING_LIMIT, connect_any(&target.addrs, config)).await {
+    // WHY: computed before `connect_any` moves the transport.
+    let unreachable = match &target.transport {
+        Transport::Tunnel(_) => {
+            "couldn't reach the device in time. Check that Yon is open on it and both computers are connected to the relay"
+        }
+        Transport::Tcp(_) => {
+            "couldn't reach the device in time. Check that Yon is open on it and it's on this Wi-Fi"
+        }
+    };
+    let tls = match timeout(CONNECTING_LIMIT, connect_any(target.transport, config)).await {
         Ok(Ok(t)) => t,
         Ok(Err(e)) => return failed(e),
-        Err(_) => {
-            return failed("couldn't reach the device in time. Check that Yon is open on it and it's on this Wi-Fi")
-        }
+        Err(_) => return failed(unreachable),
     };
     let (mut rd, mut wr) = split(tls);
 
@@ -207,34 +237,50 @@ async fn run(
     }
 }
 
-/// Try each candidate address. A TCP connect that works but fails the pin
-/// means some *other* host owns that address on this network — keep going.
+/// Connect over whichever transport the target names. A TCP connect that
+/// works but fails the pin means some *other* host owns that address on this
+/// network — keep going.
 async fn connect_any(
-    addrs: &[SocketAddr],
+    transport: Transport,
     config: std::sync::Arc<tokio_rustls::rustls::ClientConfig>,
-) -> Result<tokio_rustls::client::TlsStream<TcpStream>, String> {
-    let mut last = String::from("could not reach device: no address");
-    for addr in addrs {
-        let tcp = match timeout(TCP_TIMEOUT, TcpStream::connect(addr)).await {
-            Ok(Ok(t)) => t,
-            Ok(Err(e)) => {
-                last = format!("could not reach device: {e}");
-                continue;
+) -> Result<tokio_rustls::client::TlsStream<Box<dyn ByteStream>>, String> {
+    match transport {
+        Transport::Tcp(addrs) => {
+            let mut last = String::from("could not reach device: no address");
+            for addr in addrs {
+                let tcp = match timeout(TCP_TIMEOUT, TcpStream::connect(addr)).await {
+                    Ok(Ok(t)) => t,
+                    Ok(Err(e)) => {
+                        last = format!("could not reach device: {e}");
+                        continue;
+                    }
+                    Err(_) => {
+                        last = "could not reach device: timed out".into();
+                        continue;
+                    }
+                };
+                let _ = tcp.set_nodelay(true);
+                let connector = TlsConnector::from(config.clone());
+                let io = Box::new(tcp) as Box<dyn ByteStream>;
+                match timeout(CONNECT_TIMEOUT, connector.connect(server_name(), io)).await {
+                    Ok(Ok(tls)) => return Ok(tls),
+                    Ok(Err(e)) => last = format!("secure connection failed: {e}"),
+                    Err(_) => last = "secure connection timed out".into(),
+                }
             }
-            Err(_) => {
-                last = "could not reach device: timed out".into();
-                continue;
+            Err(last)
+        }
+        // The tunnel is already dialed; skip dialing and per-address timeouts
+        // and pin the key straight onto the relay's byte pipe.
+        Transport::Tunnel(stream) => {
+            let connector = TlsConnector::from(config);
+            match timeout(CONNECT_TIMEOUT, connector.connect(server_name(), stream)).await {
+                Ok(Ok(tls)) => Ok(tls),
+                Ok(Err(e)) => Err(format!("secure connection failed: {e}")),
+                Err(_) => Err("secure connection timed out".into()),
             }
-        };
-        let _ = tcp.set_nodelay(true);
-        let connector = TlsConnector::from(config.clone());
-        match timeout(CONNECT_TIMEOUT, connector.connect(server_name(), tcp)).await {
-            Ok(Ok(tls)) => return Ok(tls),
-            Ok(Err(e)) => last = format!("secure connection failed: {e}"),
-            Err(_) => last = "secure connection timed out".into(),
         }
     }
-    Err(last)
 }
 
 fn early_reply(frame: Frame) -> SendOutcome {

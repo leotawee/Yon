@@ -31,7 +31,7 @@ struct TestUi {
 }
 
 impl ReceiverUi for TestUi {
-    fn ask(&self, req: IncomingRequest) -> oneshot::Receiver<Decision> {
+    fn ask(&self, req: IncomingRequest, _from_tunnel: bool) -> oneshot::Receiver<Decision> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         *self.last.lock().unwrap() = Some(req);
         let (tx, rx) = oneshot::channel();

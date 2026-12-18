@@ -879,7 +879,7 @@ impl Link {
             });
             return json!({ "result": "accepted", "chunk": CHUNK });
         }
-        let answer = self.receiver.ui().ask(admission.incoming.clone());
+                let answer = self.receiver.ui().ask(admission.incoming.clone(), false);
         match timeout(self.receiver.limits().accept, answer).await {
             Ok(Ok(Decision::Accept)) => {
                 s.upload = Some(Upload {

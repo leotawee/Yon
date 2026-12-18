@@ -118,6 +118,12 @@ pub struct SettingsDto {
     pairing_computer: bool,
 }
 
+/// May this peer reach the accept flow at all? LAN peers already passed
+/// `is_allowed_peer`; over a tunnel, only a paired computer may ask.
+fn tunnel_gate(from_tunnel: bool, paired: bool) -> bool {
+    !from_tunnel || paired
+}
+
 #[derive(Serialize, Clone)]
 struct ComputerDto {
     id: String,
@@ -208,6 +214,8 @@ struct IncomingDto {
     short_fingerprint: String,
     files: Vec<server::IncomingFile>,
     total: u64,
+    /// The stream arrived through the relay tunnel (ADR-006), not the LAN.
+    tunnel: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -261,18 +269,32 @@ struct TauriUi {
 }
 
 impl ReceiverUi for TauriUi {
-    fn ask(&self, req: IncomingRequest) -> oneshot::Receiver<Decision> {
+    fn ask(&self, req: IncomingRequest, from_tunnel: bool) -> oneshot::Receiver<Decision> {
         let (tx, rx) = oneshot::channel();
-        // Trusted = the key proven in this TLS handshake is on the user's list.
-        let trusted = self
-            .app
-            .try_state::<AppState>()
-            .map(|s| {
-                s.settings
-                    .lock()
-                    .expect("lock")
-                    .is_trusted(&req.fingerprint)
+        let state = self.app.try_state::<AppState>();
+        // WHY: the relay room id only proves someone knows where to knock.
+        // Over a tunnel, a fingerprint that isn't a paired computer is
+        // declined before any dialog or event — a room id alone buys nothing.
+        let allowed = state
+            .as_ref()
+            .map(|st| {
+                let paired = settings::has_paired_computer(
+                    &st.settings.lock().expect("lock").computers,
+                    &req.fingerprint,
+                );
+                tunnel_gate(from_tunnel, paired)
             })
+            .unwrap_or(false);
+        if !allowed {
+            let _ = tx.send(Decision::Decline);
+            return rx;
+        }
+        // Trusted = the key proven in this TLS handshake is on the user's
+        // "always accept" list (LAN devices and paired computers alike).
+        // Pairing alone never skips the ask: the dialog still decides.
+        let trusted = state
+            .as_ref()
+            .map(|st| st.settings.lock().expect("lock").is_trusted(&req.fingerprint))
             .unwrap_or(false);
         if trusted {
             let _ = tx.send(Decision::Accept);
@@ -302,6 +324,7 @@ impl ReceiverUi for TauriUi {
             short_fingerprint: short_fingerprint(&req.fingerprint),
             files: req.files,
             total: req.total,
+            tunnel: from_tunnel,
         };
         emit_kept(&self.app, "incoming", dto);
         show_main(&self.app);
@@ -1011,14 +1034,34 @@ pub fn send(
     if let Some(phone) = device_id.strip_prefix("phone:") {
         return send_to_phone(app, &state, selection_id, phone);
     }
-    let device = state
+    // A paired computer seen on the LAN is still sent to directly — that
+    // path is faster than any tunnel (ADR-006).
+    let device = match state
         .devices
         .lock()
         .expect("lock")
         .iter()
         .find(|d| d.id == device_id)
         .cloned()
-        .ok_or("That device is no longer available")?;
+    {
+        Some(d) => d,
+        None if state
+            .settings
+            .lock()
+            .expect("lock")
+            .computers
+            .iter()
+            .any(|c| c.id == device_id) =>
+        {
+            // The tunnel stream itself is wired up in ADR-006 step 4;
+            // client::Target::Tunnel already has the transport arm for it.
+            return Err(
+                "That computer isn't reachable on this network — the tunnel isn't wired up yet"
+                    .into(),
+            );
+        }
+        None => return Err("That device is no longer available".into()),
+    };
     if !device.compatible {
         return Err("That device runs an incompatible Yon version — update both devices".into());
     }
@@ -1039,10 +1082,10 @@ pub fn send(
         .insert(id, cancel.clone());
     let identity = state.identity.clone();
     let name = state.settings.lock().expect("lock").device_name.clone();
-    let target = Target {
-        addrs: device.addrs.iter().copied().map(SocketAddr::V4).collect(),
-        fingerprint: device.fingerprint,
-    };
+    let target = Target::tcp(
+        device.addrs.iter().copied().map(SocketAddr::V4).collect(),
+        device.fingerprint,
+    );
 
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
@@ -1050,7 +1093,7 @@ pub fn send(
             &identity,
             &name,
             platform::os_name(),
-            &target,
+            target,
             &files,
             cancel,
             &mut |status| {
@@ -1965,7 +2008,15 @@ pub fn take_shared(state: State<'_, AppState>) -> Option<SelectionDto> {
 
 #[cfg(test)]
 mod tests {
-    use super::{collect_files, paths_from_args, UiGate, BACKLOG_MAX};
+    use super::{collect_files, paths_from_args, tunnel_gate, UiGate, BACKLOG_MAX};
+
+    #[test]
+    fn tunnel_gate_lets_lan_through_and_paired_tunnels_only() {
+        assert!(tunnel_gate(false, false)); // LAN stranger: the private-network gate decided earlier
+        assert!(tunnel_gate(false, true)); // LAN paired
+        assert!(tunnel_gate(true, true)); // tunnel, paired: may ask
+        assert!(!tunnel_gate(true, false)); // tunnel stranger: declined before any dialog
+    }
 
     #[test]
     fn folders_are_walked_without_links_or_clutter() {

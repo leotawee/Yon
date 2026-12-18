@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::io::{split, AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::{oneshot, Notify, Semaphore};
 use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
@@ -91,7 +91,9 @@ pub enum RecvOutcome {
 /// What the receiver needs from the app shell (Tauri UI, or a test double).
 pub trait ReceiverUi: Send + Sync + 'static {
     /// Show the accept dialog. Dropping the sender counts as Decline.
-    fn ask(&self, req: IncomingRequest) -> oneshot::Receiver<Decision>;
+    /// `from_tunnel` is true when the stream arrived through the relay
+    /// tunnel (ADR-006) instead of a direct LAN socket.
+    fn ask(&self, req: IncomingRequest, from_tunnel: bool) -> oneshot::Receiver<Decision>;
     fn progress(&self, id: u64, done: u64, total: u64);
     /// Called exactly once for every request that reached `ask`.
     fn finished(&self, id: u64, outcome: RecvOutcome);
@@ -104,6 +106,9 @@ pub struct Receiver {
     limits: Limits,
     slots: Arc<Semaphore>,
     active: Mutex<Option<(u64, Arc<Notify>)>>,
+    // Cooldown keys on the peer's IPv4. Tunnel peers (ADR-006) arrive with
+    // a deterministic per-fingerprint pseudo-IP chosen by the app layer, so
+    // this one shared map needs no change for them.
     cooldown: Mutex<HashMap<Ipv4Addr, Instant>>,
     next_id: AtomicU64,
 }
@@ -162,13 +167,6 @@ impl Receiver {
     /// Accept loop. Abort the task to stop listening; running transfers
     /// keep their own sockets and finish independently.
     pub async fn serve(self: Arc<Self>, listener: TcpListener) {
-        let acceptor = match self.identity.server_config() {
-            Ok(cfg) => TlsAcceptor::from(cfg),
-            Err(e) => {
-                eprintln!("[yon] TLS config error: {e}");
-                return;
-            }
-        };
         loop {
             let (tcp, addr) = match listener.accept().await {
                 Ok(c) => c,
@@ -178,32 +176,55 @@ impl Receiver {
                     continue;
                 }
             };
-            // Cheap rejections before any TLS work.
+            // Cheap rejections before any TLS work. Tunnel peers never come
+            // through here: the app layer dials them into `serve_stream`
+            // directly (they are pre-screened against the paired-computer
+            // list), and a tunnel pseudo-IP would be rejected by this gate.
             if !is_allowed_peer(&addr) {
                 continue;
             }
-            let Ok(slot) = self.slots.clone().try_acquire_owned() else {
-                continue;
-            };
+            let _ = tcp.set_nodelay(true);
             let this = self.clone();
-            let acceptor = acceptor.clone();
             tokio::spawn(async move {
-                if let Err(e) = this.handle(tcp, addr, acceptor, slot).await {
+                if let Err(e) = this.serve_stream(tcp, addr, false).await {
                     eprintln!("[yon] connection from {addr} ended: {e}");
                 }
             });
         }
     }
 
-    async fn handle(
-        self: Arc<Self>,
-        tcp: TcpStream,
-        addr: SocketAddr,
-        acceptor: TlsAcceptor,
-        slot: tokio::sync::OwnedSemaphorePermit,
-    ) -> Result<(), ProtoError> {
-        let _ = tcp.set_nodelay(true);
-        let tls = timeout(self.limits.handshake, acceptor.accept(tcp))
+    /// Serve one transfer over any byte stream: the TLS-pinned handshake,
+    /// hello/version check, admission, the ask dialog, and the transfer
+    /// itself. LAN acceptors call this per accepted socket; the relay
+    /// tunnel (ADR-006) calls it directly with the tunnel's byte pipe —
+    /// tunnel peers are pre-screened by the app layer, so the LAN-only
+    /// `is_allowed_peer` gate does not apply here. `from_tunnel` reaches
+    /// the UI notification so the dialog can say where the request came
+    /// from.
+    pub async fn serve_stream<S>(
+        self: &Arc<Self>,
+        mut stream: S,
+        peer: SocketAddr,
+        from_tunnel: bool,
+    ) -> Result<(), ProtoError>
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send,
+    {
+        // Pending-connection slot; dropped once the request is admitted
+        // ("past the queue", below). With no slot free we drop the
+        // connection silently, exactly as the accept loop does today.
+        let Ok(slot) = self.slots.clone().try_acquire_owned() else {
+            return Ok(());
+        };
+        let cfg = match self.identity.server_config() {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                eprintln!("[yon] TLS config error: {e}");
+                return Err(ProtoError::Unexpected("TLS config"));
+            }
+        };
+        let acceptor = TlsAcceptor::from(cfg);
+        let tls = timeout(self.limits.handshake, acceptor.accept(stream))
             .await
             .map_err(|_| ProtoError::Unexpected("handshake timeout"))??;
         let fingerprint =
@@ -222,7 +243,7 @@ impl Receiver {
             Frame::Request(r) => r,
             _ => return Err(ProtoError::Unexpected("expected request")),
         };
-        let ip = match addr {
+        let ip = match peer {
             SocketAddr::V4(a) => *a.ip(),
             SocketAddr::V6(_) => return Err(ProtoError::Unexpected("ipv6")),
         };
@@ -250,7 +271,7 @@ impl Receiver {
 
         // Wait for the user, but notice if the sender gives up meanwhile:
         // after Request the sender must stay silent, so any read = gone.
-        let answer = self.ui.ask(incoming);
+        let answer = self.ui.ask(incoming, from_tunnel);
         let mut probe = [0u8; 1];
         let decision = tokio::select! {
             d = timeout(self.limits.accept, answer) => match d {

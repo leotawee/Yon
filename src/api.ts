@@ -140,6 +140,8 @@ export interface Incoming {
   short_fingerprint: string;
   files: { name: string; size: number; renamed: boolean; dir: string[] }[];
   total: number;
+  /** The offer arrived through the relay tunnel (ADR-006), not the LAN. */
+  tunnel: boolean;
 }
 
 export interface Progress {
@@ -250,7 +252,10 @@ export function on<K extends keyof Events>(
   return listen<Events[K]>(event, (e) => handler(e.payload));
 }
 
-/** Computers found nearby plus paired phones (sent to over Yon Link). */
+/** Computers found nearby plus paired phones (sent to over Yon Link).
+ *  WHY: paired computers (ADR-006) join this list only when the tunnel
+ *  bridge ships (step 4) — until then every send to one would fail, and
+ *  the UI must not show a target that can't receive. */
 export function allDevices(state: AppState): Device[] {
   const phones: Device[] = state.settings.phones.filter((p) => !p.pending).map((p) => ({
     id: `phone:${p.id}`,
