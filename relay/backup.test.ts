@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import type { BodyInit } from "bun";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,9 +27,7 @@ function start(limits: Partial<BackupLimits> = {}, path = ":memory:") {
 
 const record = (fill: number) => new Uint8Array(RECORD_BYTES).fill(fill);
 
-function call(url: string, method: string, headers: Record<string, string> = {}, body?: Uint8Array) {
-  // Bun's fetch accepts a raw body; the DOM type just doesn't name the
-  // ArrayBufferLike flavour.
+function call(url: string, method: string, headers: Record<string, string> = {}, body?: Uint8Array): Promise<Response> {
   return fetch(url, { method, headers, body: body as BodyInit | undefined });
 }
 const auth = (token = T) => ({ Authorization: `Yon ${token}` });
