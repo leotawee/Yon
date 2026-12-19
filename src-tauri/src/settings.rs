@@ -167,17 +167,28 @@ pub fn computer_pair_code(fp: &str, tunnel_secret: &str, relay: &str) -> String 
 /// secret: HMAC-SHA256(T, "yon-pair-v1" ‖ a_fp ‖ b_fp). Only a holder of T
 /// can produce one, and only for these two fingerprints — so the room id the
 /// relay sees on every knock is worthless for forging a pairing.
-fn confirm_tag(tunnel_secret_hex: &str, a_fp: &str, b_fp: &str) -> Option<String> {
-    use ring::hmac::{sign, Key, HMAC_SHA256};
-    let key = Key::new(
-        HMAC_SHA256,
+fn confirm_key(tunnel_secret_hex: &str) -> Option<ring::hmac::Key> {
+    Some(ring::hmac::Key::new(
+        ring::hmac::HMAC_SHA256,
         crate::protocol::unhex::<32>(tunnel_secret_hex)?.as_ref(),
-    );
+    ))
+}
+
+fn confirm_msg(a_fp: &str, b_fp: &str) -> Vec<u8> {
     let mut msg = Vec::new();
     msg.extend_from_slice(b"yon-pair-v1");
     msg.extend_from_slice(a_fp.as_bytes());
     msg.extend_from_slice(b_fp.as_bytes());
-    Some(hex(sign(&key, &msg).as_ref()))
+    msg
+}
+
+fn confirm_tag(tunnel_secret_hex: &str, a_fp: &str, b_fp: &str) -> Option<String> {
+    // WHY: hex string — the code payload carries the tag as text.
+    Some(hex(ring::hmac::sign(
+        &confirm_key(tunnel_secret_hex)?,
+        &confirm_msg(a_fp, b_fp),
+    )
+    .as_ref()))
 }
 
 /// The code the accepting computer shows back; its tag proves the peer holds
@@ -225,11 +236,16 @@ pub fn verify_computer_confirm_code(
     tunnel_secret_hex: &str,
     a_fp: &str,
 ) -> Option<String> {
-    use ring::constant_time::verify_slices_are_equal;
     let payload = parse_code(code, "k")?;
-    let tag = payload.tag?;
-    let expected = confirm_tag(tunnel_secret_hex, a_fp, &payload.fp)?;
-    verify_slices_are_equal(expected.as_bytes(), tag.as_bytes()).ok()?;
+    let tag = crate::protocol::unhex::<32>(&payload.tag?)?;
+    // WHY: ring::hmac::verify is the supported constant-time check (the
+    // raw compare helper is deprecated and makes no side-channel promise).
+    ring::hmac::verify(
+        &confirm_key(tunnel_secret_hex)?,
+        &confirm_msg(a_fp, &payload.fp),
+        &tag,
+    )
+    .ok()?;
     Some(payload.fp)
 }
 
@@ -664,7 +680,7 @@ pub fn complete_replacement(
 
 pub enum CancelOutcome {
     /// The pending pairing was removed; here are the saved settings.
-    Cancelled(Settings),
+    Cancelled(Box<Settings>),
     /// It had already proven its key: nothing removed.
     Completed,
     /// No such pairing (expired, or cancelled before).
@@ -685,7 +701,7 @@ pub fn cancel_pending(
             let mut next = s.clone();
             next.phones.retain(|p| p.id != new_id);
             save(&next)?;
-            Ok(CancelOutcome::Cancelled(next))
+            Ok(CancelOutcome::Cancelled(Box::new(next)))
         }
     }
 }

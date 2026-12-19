@@ -1758,7 +1758,7 @@ pub async fn cancel_pairing(state: State<'_, AppState>, id: String) -> Result<Ca
         let mut s = state.settings.lock().expect("lock");
         match settings::cancel_pending(&s, &id, |n| n.save(&state.data_dir)) {
             Ok(settings::CancelOutcome::Cancelled(next)) => {
-                *s = next;
+                *s = *next;
                 ("cancelled", true)
             }
             Ok(settings::CancelOutcome::Completed) => ("completed", false),

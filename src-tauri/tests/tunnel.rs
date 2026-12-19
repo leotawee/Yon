@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -23,8 +24,8 @@ use yon_lib::protocol::{hex, unhex};
 use yon_lib::server::{Decision, IncomingRequest, Limits, Receiver, ReceiverUi, RecvOutcome};
 use yon_lib::settings::PairedComputer;
 
-/// What the relay's tunnel-quota close reads like — the bridge must map it.
-const QUOTA_CLOSE: u16 = 4010;
+/// Half-open knocks: (room, nonce) → (socket id, queue sender).
+type KnockMap = HashMap<(String, String), (usize, mpsc::UnboundedSender<Message>)>;
 
 struct TestUi {
     accept: bool,
@@ -58,7 +59,7 @@ struct Relay {
     /// Tunnel room id → queue senders of registered `/computer` sockets.
     regs: Mutex<HashMap<String, Vec<mpsc::UnboundedSender<Message>>>>,
     /// Half-open knocks: (room, nonce) → (socket id, queue sender).
-    knocks: Mutex<HashMap<(String, String), (usize, mpsc::UnboundedSender<Message>)>>,
+    knocks: Mutex<KnockMap>,
     /// Joined tunnel sockets: own id → peer queue sender.
     peers: Mutex<HashMap<usize, mpsc::UnboundedSender<Message>>>,
     next_id: AtomicUsize,
@@ -76,6 +77,9 @@ async fn run_relay(listener: TcpListener, relay: Arc<Relay>) {
         tokio::spawn(async move {
             let path = Arc::new(Mutex::new(String::new()));
             let path2 = path.clone();
+            // WHY: accept_hdr_async's error type is large by design; the
+            // callback can't fail here, so allow the lint on this call.
+            #[allow(clippy::result_large_err)]
             let ws = tokio_tungstenite::accept_hdr_async(tcp, move |req: &Request, resp| {
                 *path2.lock().unwrap() = req.uri().path().to_string();
                 Ok(resp)
@@ -241,7 +245,7 @@ struct Desktop {
     ui: Arc<TestUi>,
 }
 
-async fn desktop(root: &PathBuf, tag: &str, accept: bool) -> Desktop {
+async fn desktop(root: &Path, tag: &str, accept: bool) -> Desktop {
     let identity = Arc::new(Identity::load_or_create(&root.join(format!("id-{tag}"))).unwrap());
     let save_dir = root.join(format!("recv-{tag}"));
     let (tx, outcomes) = mpsc::unbounded_channel();
@@ -303,7 +307,7 @@ fn run_remote(
     ))
 }
 
-fn pairing(my: &Desktop, peer_fp: &str, secret_hex: &str, relay: &str) -> Vec<PairedComputer> {
+fn pairing(_my: &Desktop, peer_fp: &str, secret_hex: &str, relay: &str) -> Vec<PairedComputer> {
     vec![PairedComputer {
         id: peer_fp.to_string(),
         name: "peer".into(),
@@ -313,7 +317,7 @@ fn pairing(my: &Desktop, peer_fp: &str, secret_hex: &str, relay: &str) -> Vec<Pa
     }]
 }
 
-fn write_file(root: &PathBuf, name: &str, size: usize) -> PathBuf {
+fn write_file(root: &Path, name: &str, size: usize) -> PathBuf {
     let path = root.join(name);
     let mut f = std::fs::File::create(&path).unwrap();
     let mut bytes = Vec::with_capacity(size);
