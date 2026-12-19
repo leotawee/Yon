@@ -203,7 +203,7 @@ impl Receiver {
     /// from.
     pub async fn serve_stream<S>(
         self: &Arc<Self>,
-        mut stream: S,
+        stream: S,
         peer: SocketAddr,
         from_tunnel: bool,
     ) -> Result<(), ProtoError>

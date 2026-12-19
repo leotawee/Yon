@@ -976,7 +976,7 @@ impl AppState {
                     name: c.name.clone(),
                     short: parse_fingerprint(&c.id)
                         .as_ref()
-                        .map(|fp| short_fingerprint(fp))
+                        .map(short_fingerprint)
                         .unwrap_or_default(),
                 })
                 .collect(),

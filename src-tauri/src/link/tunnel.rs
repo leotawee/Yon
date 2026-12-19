@@ -40,7 +40,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::pin::{pin, Pin};
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::task::{ready, Context, Poll, Waker};
 use std::time::{Duration, Instant};
@@ -109,9 +109,9 @@ fn credit_frame(extra: u32) -> Vec<u8> {
 
 /// Decodes one tunnel frame. `None` for anything malformed.
 fn parse_frame(frame: &[u8]) -> Option<Kind<'_>> {
-    match frame.first()? {
-        &KIND_DATA => Some(Kind::Data(&frame[1..])),
-        &KIND_CREDIT => Some(Kind::Credit(u32::from_be_bytes(
+    match *frame.first()? {
+        KIND_DATA => Some(Kind::Data(&frame[1..])),
+        KIND_CREDIT => Some(Kind::Credit(u32::from_be_bytes(
             frame[1..].try_into().ok()?,
         ))),
         _ => None,
