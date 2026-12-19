@@ -9,10 +9,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use tokio::net::TcpListener;
-use tokio_tungstenite::tungstenite::handshake::server::Request;
 use futures_util::{SinkExt, StreamExt};
+use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::tungstenite::handshake::server::Request;
 use tokio_tungstenite::tungstenite::Message;
 use yon_lib::client::{self, OutFile, SendOutcome, Target, Transport};
 use yon_lib::identity::Identity;
@@ -108,7 +108,9 @@ async fn serve_socket(
     let id = relay.next_id.fetch_add(1, Ordering::SeqCst);
 
     if let Some(rest) = path.strip_prefix("/tunnel/") {
-        let Some((room, nonce)) = rest.split_once('/') else { return };
+        let Some((room, nonce)) = rest.split_once('/') else {
+            return;
+        };
         tunnel_socket(id, room, nonce, &mut stream, qtx.clone(), relay).await;
         writer.abort();
         return;
@@ -119,7 +121,9 @@ async fn serve_socket(
     // Phone room proof first, then `reg <T>` for tunnel rooms.
     let mut proved = false;
     loop {
-        let Some(Ok(msg)) = stream.next().await else { break };
+        let Some(Ok(msg)) = stream.next().await else {
+            break;
+        };
         match msg {
             Message::Text(t) if !proved => {
                 let Some(secret) = unhex::<32>(&t) else { break };
@@ -149,7 +153,9 @@ async fn tunnel_socket(
     id: usize,
     room: &str,
     nonce: &str,
-    stream: &mut futures_util::stream::SplitStream<tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>>,
+    stream: &mut futures_util::stream::SplitStream<
+        tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    >,
     qtx: mpsc::UnboundedSender<Message>,
     relay: Arc<Relay>,
 ) {
@@ -157,7 +163,9 @@ async fn tunnel_socket(
     // race the join-credit wire amendment exists for.
     let mut proved = false;
     loop {
-        let Some(Ok(msg)) = stream.next().await else { break };
+        let Some(Ok(msg)) = stream.next().await else {
+            break;
+        };
         match msg {
             Message::Text(t) if !proved => {
                 let Some(secret) = unhex::<32>(&t) else { break };
@@ -175,10 +183,11 @@ async fn tunnel_socket(
                     relay.peers.lock().unwrap().insert(knock_id, qtx.clone());
                     relay.peers.lock().unwrap().insert(id, knock_qtx);
                 } else {
-                    relay.knocks.lock().unwrap().insert(
-                        (room.to_string(), nonce.to_string()),
-                        (id, qtx.clone()),
-                    );
+                    relay
+                        .knocks
+                        .lock()
+                        .unwrap()
+                        .insert((room.to_string(), nonce.to_string()), (id, qtx.clone()));
                     // Nudge every registered desktop of the pair.
                     let regs = relay.regs.lock().unwrap().get(room).cloned();
                     let nudge = Message::Text(format!("tunnel {room} {nonce}").into());
@@ -195,11 +204,7 @@ async fn tunnel_socket(
                         // The real relay deletes the knock when it expires;
                         // leaving it would let a later knock with the same
                         // nonce join this dead socket instead of filing fresh.
-                        let expired = relay2
-                            .knocks
-                            .lock()
-                            .unwrap()
-                            .remove(&(room2, nonce2));
+                        let expired = relay2.knocks.lock().unwrap().remove(&(room2, nonce2));
                         if expired.is_some() {
                             let _ = qtx2.send(Message::Close(None));
                         }
@@ -253,7 +258,13 @@ async fn desktop(root: &PathBuf, tag: &str, accept: bool) -> Desktop {
         Limits::default(),
     );
     let fp = identity.id_hex();
-    Desktop { identity, fp, receiver, outcomes, ui }
+    Desktop {
+        identity,
+        fp,
+        receiver,
+        outcomes,
+        ui,
+    }
 }
 
 /// Run the relay connection (registration + nudges) for a fake desktop.
@@ -267,7 +278,11 @@ fn run_remote(
     bump: tokio::sync::watch::Receiver<()>,
     nonces: &'static tunnel::NonceRegistry,
 ) -> tokio::task::JoinHandle<()> {
-    let link = Link::new(d.receiver.clone(), "Test Mac".to_string(), LinkLimits::default());
+    let link = Link::new(
+        d.receiver.clone(),
+        "Test Mac".to_string(),
+        LinkLimits::default(),
+    );
     let receiver = d.receiver.clone();
     let caps = tokio::sync::watch::channel(false).0;
     let caps_for_hook = caps.clone();
@@ -278,9 +293,7 @@ fn run_remote(
         CHUNK + 64,
         |_| {},
         TunnelHooks {
-            secrets: Arc::new(move || {
-                vec![hex(&secret)]
-            }),
+            secrets: Arc::new(move || vec![hex(&secret)]),
             on_text: Arc::new(move |text| {
                 tunnel::handle_relay_text(text, &computers, &receiver, nonces, &caps_for_hook);
             }),
@@ -358,8 +371,7 @@ async fn transfer_walks_the_tunnel_end_to_end() {
     // The sender's knocks mark the global registry, so its session uses it
     // too (own knocks are never dialed — ADR-006); the receiver gets its
     // own, like the separate process it stands in for.
-    static RECV_NONCES: LazyLock<tunnel::NonceRegistry> =
-        LazyLock::new(tunnel::NonceRegistry::new);
+    static RECV_NONCES: LazyLock<tunnel::NonceRegistry> = LazyLock::new(tunnel::NonceRegistry::new);
     let (bump_tx, bump_rx) = tokio::sync::watch::channel(());
     let (_bump_tx2, bump_rx2) = tokio::sync::watch::channel(());
     let sender_task = run_remote(
@@ -382,7 +394,12 @@ async fn transfer_walks_the_tunnel_end_to_end() {
 
     // 2.5 MiB: crosses the 1 MiB credit threshold twice.
     let path = write_file(&root, "through-the-tunnel.bin", 2_621_440);
-    let file = OutFile { path: path.clone(), name: "through-the-tunnel.bin".into(), size: 2_621_440, dir: None };
+    let file = OutFile {
+        path: path.clone(),
+        name: "through-the-tunnel.bin".into(),
+        size: 2_621_440,
+        dir: None,
+    };
 
     let paired = pairing(&sender, &recv.fp, &secret_hex, &relay_url).remove(0);
     let stream = tunnel::knock_and_stream(&paired, &sender.fp)
@@ -416,7 +433,10 @@ async fn transfer_walks_the_tunnel_end_to_end() {
     let want = std::fs::read(&path).unwrap();
     assert_eq!(got, want);
     assert_eq!(recv.ui.asked.load(Ordering::SeqCst), 1);
-    assert!(recv.ui.from_tunnel.load(Ordering::SeqCst), "dialog must know it came over a tunnel");
+    assert!(
+        recv.ui.from_tunnel.load(Ordering::SeqCst),
+        "dialog must know it came over a tunnel"
+    );
 
     sender_task.abort();
     recv_task.abort();
@@ -437,7 +457,13 @@ async fn knock_expires_when_nobody_answers() {
     // Nobody is registered: the knock is filed but never answered. The
     // knock-and-wait retries twice on no-answer (the peer's registration
     // race), so the deadline covers all three attempts.
-    let paired = pairing(&sender, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", &secret_hex, &relay_url).remove(0);
+    let paired = pairing(
+        &sender,
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        &secret_hex,
+        &relay_url,
+    )
+    .remove(0);
     let result = tokio::time::timeout(
         Duration::from_secs(10),
         tunnel::knock_and_stream(&paired, &sender.fp),
@@ -451,4 +477,3 @@ async fn knock_expires_when_nobody_answers() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
-

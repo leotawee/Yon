@@ -450,9 +450,7 @@ async fn falls_through_dead_and_wrong_candidates() {
 /// Hand-rolled sender that misbehaves after Accept.
 async fn raw_send(env: &Env, declared: u64, body: &[u8], sha: &str) -> Frame {
     let cfg = env.sender.client_config(env.target.fingerprint).unwrap();
-    let tcp = tokio::net::TcpStream::connect(env.addrs[0])
-        .await
-        .unwrap();
+    let tcp = tokio::net::TcpStream::connect(env.addrs[0]).await.unwrap();
     let tls = tokio_rustls::TlsConnector::from(cfg)
         .connect(server_name(), tcp)
         .await

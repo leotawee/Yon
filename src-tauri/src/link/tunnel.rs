@@ -82,7 +82,8 @@ const KIND_CREDIT: u8 = 1;
 /// Decision 7) — honest reasons, never raw close codes.
 const CLOSE_QUOTA: u16 = 4010;
 const QUOTA_MSG: &str = "The relay's tunnel size limit stopped this transfer (self-host a relay or ask the operator to raise the quota)";
-const BUDGET_MSG: &str = "The relay's daily tunnel budget is exhausted. Try again later or self-host a relay.";
+const BUDGET_MSG: &str =
+    "The relay's daily tunnel budget is exhausted. Try again later or self-host a relay.";
 const OFFLINE_MSG: &str = "The other computer isn't reachable through the relay right now";
 const UNSUPPORTED_MSG: &str = "This relay doesn't support tunnels. Ask its operator to enable YON_TUNNEL, or self-host a relay.";
 
@@ -126,7 +127,10 @@ struct Credits {
 
 impl Credits {
     fn new() -> Self {
-        Self { consumed: 0, granted: 0 }
+        Self {
+            consumed: 0,
+            granted: 0,
+        }
     }
 
     fn consumed(&mut self, n: usize) -> Option<u32> {
@@ -167,7 +171,10 @@ impl NonceRegistry {
     }
 
     pub fn mark_ours(&self, nonce: [u8; 8]) {
-        self.ours.lock().expect("lock").insert(nonce, Instant::now());
+        self.ours
+            .lock()
+            .expect("lock")
+            .insert(nonce, Instant::now());
     }
 
     pub fn is_ours(&self, nonce: &[u8; 8]) -> bool {
@@ -311,7 +318,10 @@ impl TunnelStream {
                 eof: false,
                 read_waker: None,
             }),
-            window: Mutex::new(SenderWindow { left: 0, waker: None }),
+            window: Mutex::new(SenderWindow {
+                left: 0,
+                waker: None,
+            }),
             err: Mutex::new(None),
         });
         let (out_tx, mut out_rx) = mpsc::unbounded_channel();
@@ -462,7 +472,6 @@ impl TunnelStream {
             t_signal.notify_one();
         });
 
-
         Self {
             shared,
             out: out_tx,
@@ -591,8 +600,7 @@ impl AsyncWrite for TunnelStream {
         if this.out.send(Out::Data(buf[..n].to_vec())).is_err() {
             // The writer task is gone; it set the shared error unless we
             // are mid-drop — either way, surface the break.
-            *this.shared.err.lock().expect("lock") =
-                Some("tunnel closed".to_string());
+            *this.shared.err.lock().expect("lock") = Some("tunnel closed".to_string());
             return Poll::Ready(Err(io::Error::new(
                 io::ErrorKind::ConnectionReset,
                 "tunnel closed",
@@ -612,10 +620,7 @@ impl AsyncWrite for TunnelStream {
                     }
                     Poll::Ready(Ok(Err(e))) => {
                         this.flush = None;
-                        return Poll::Ready(Err(io::Error::new(
-                            io::ErrorKind::ConnectionReset,
-                            e,
-                        )));
+                        return Poll::Ready(Err(io::Error::new(io::ErrorKind::ConnectionReset, e)));
                     }
                     Poll::Ready(Err(_)) => {
                         this.flush = None;
@@ -630,9 +635,7 @@ impl AsyncWrite for TunnelStream {
             let (tx, rx) = oneshot::channel();
             this.out
                 .send(Out::Flush(tx))
-                .map_err(|_| {
-                    io::Error::new(io::ErrorKind::ConnectionReset, "tunnel closed")
-                })?;
+                .map_err(|_| io::Error::new(io::ErrorKind::ConnectionReset, "tunnel closed"))?;
             this.flush = Some(rx);
             // Loop: poll the barrier now so its waker is registered.
         }
@@ -653,10 +656,7 @@ impl AsyncWrite for TunnelStream {
                     }
                     Poll::Ready(Ok(Err(e))) => {
                         this.close = None;
-                        return Poll::Ready(Err(io::Error::new(
-                            io::ErrorKind::ConnectionReset,
-                            e,
-                        )));
+                        return Poll::Ready(Err(io::Error::new(io::ErrorKind::ConnectionReset, e)));
                     }
                     Poll::Ready(Err(_)) => {
                         this.close = None;
@@ -674,9 +674,7 @@ impl AsyncWrite for TunnelStream {
             let (tx, rx) = oneshot::channel();
             this.out
                 .send(Out::Close(tx))
-                .map_err(|_| {
-                    io::Error::new(io::ErrorKind::ConnectionReset, "tunnel closed")
-                })?;
+                .map_err(|_| io::Error::new(io::ErrorKind::ConnectionReset, "tunnel closed"))?;
             this.close = Some(rx);
             // Loop: poll the ack now so its waker is registered.
         }
@@ -787,9 +785,10 @@ pub fn handle_relay_text(
     if nonces.is_ours(&nonce_bytes) || !nonces.mark_handled(nonce_bytes) {
         return;
     }
-    let Some(computer) = computers.iter().find(|c| {
-        unhex::<32>(&c.tunnel_secret).is_some_and(|s| room_id(&s) == room)
-    }) else {
+    let Some(computer) = computers
+        .iter()
+        .find(|c| unhex::<32>(&c.tunnel_secret).is_some_and(|s| room_id(&s) == room))
+    else {
         return;
     };
     let Some(secret) = unhex::<32>(&computer.tunnel_secret) else {
@@ -922,7 +921,7 @@ mod tests {
         let fp = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let ip = pseudo_ip_for(fp);
         assert_eq!(ip.octets()[0], 241); // first octet exactly 241
-        // Low 24 bits of the fingerprint: last four bytes are 89 ab cd ef.
+                                         // Low 24 bits of the fingerprint: last four bytes are 89 ab cd ef.
         let expected = 0xF100_0000u32 | 0x00AB_CDEF;
         assert_eq!(u32::from(ip), expected);
         // Same fingerprint, same address (cooldown keys survive reconnects).

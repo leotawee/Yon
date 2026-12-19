@@ -157,7 +157,10 @@ pub fn computer_pair_code(fp: &str, tunnel_secret: &str, relay: &str) -> String 
         relay: Some(relay.into()),
         tag: None,
     };
-    format!("yon1.{}", crate::link::push::b64url(&serde_json::to_vec(&code).expect("serializes")))
+    format!(
+        "yon1.{}",
+        crate::link::push::b64url(&serde_json::to_vec(&code).expect("serializes"))
+    )
 }
 
 /// The tag that binds the accepting desktop's fingerprint to this pairing's
@@ -166,7 +169,10 @@ pub fn computer_pair_code(fp: &str, tunnel_secret: &str, relay: &str) -> String 
 /// relay sees on every knock is worthless for forging a pairing.
 fn confirm_tag(tunnel_secret_hex: &str, a_fp: &str, b_fp: &str) -> Option<String> {
     use ring::hmac::{sign, Key, HMAC_SHA256};
-    let key = Key::new(HMAC_SHA256, crate::protocol::unhex::<32>(tunnel_secret_hex)?.as_ref());
+    let key = Key::new(
+        HMAC_SHA256,
+        crate::protocol::unhex::<32>(tunnel_secret_hex)?.as_ref(),
+    );
     let mut msg = Vec::new();
     msg.extend_from_slice(b"yon-pair-v1");
     msg.extend_from_slice(a_fp.as_bytes());
@@ -185,7 +191,10 @@ pub fn computer_confirm_code(tunnel_secret_hex: &str, a_fp: &str, b_fp: &str) ->
         relay: None,
         tag: Some(tag),
     };
-    format!("yon1.{}", crate::link::push::b64url(&serde_json::to_vec(&code).expect("serializes")))
+    format!(
+        "yon1.{}",
+        crate::link::push::b64url(&serde_json::to_vec(&code).expect("serializes"))
+    )
 }
 
 pub struct ParsedPairCode {
@@ -202,7 +211,11 @@ fn parse_code(code: &str, kind: &str) -> Option<ComputerCode> {
 
 pub fn parse_computer_pair_code(code: &str) -> Option<ParsedPairCode> {
     let payload = parse_code(code, "c")?;
-    Some(ParsedPairCode { fp: payload.fp, tunnel_secret: payload.t?, relay: payload.relay.unwrap_or_default() })
+    Some(ParsedPairCode {
+        fp: payload.fp,
+        tunnel_secret: payload.t?,
+        relay: payload.relay.unwrap_or_default(),
+    })
 }
 
 /// Returns the peer's fingerprint when the confirm code carries a valid tag
@@ -333,8 +346,7 @@ impl Settings {
                         && crate::protocol::unhex::<32>(&c.tunnel_secret).is_some()
                 });
                 s.computers.truncate(MAX_COMPUTERS);
-                if s
-                    .pending_computer
+                if s.pending_computer
                     .as_ref()
                     .is_some_and(|p| crate::protocol::unhex::<32>(&p.tunnel_secret).is_none())
                 {
@@ -1320,12 +1332,18 @@ mod tests {
         let (fp, t, relay) = ("a1".repeat(32), "b2".repeat(32), "wss://relay.example");
         let pair = computer_pair_code(&fp, &t, relay);
         let p = parse_computer_pair_code(&pair).expect("pair code parses");
-        assert_eq!((p.fp.as_str(), p.tunnel_secret.as_str(), p.relay.as_str()), (fp.as_str(), t.as_str(), relay));
+        assert_eq!(
+            (p.fp.as_str(), p.tunnel_secret.as_str(), p.relay.as_str()),
+            (fp.as_str(), t.as_str(), relay)
+        );
 
         // The confirm code binds the peer's fingerprint to this secret.
         let b = "cc".repeat(32);
         let confirm = computer_confirm_code(&t, &fp, &b);
-        assert_eq!(verify_computer_confirm_code(&confirm, &t, &fp).as_deref(), Some(b.as_str()));
+        assert_eq!(
+            verify_computer_confirm_code(&confirm, &t, &fp).as_deref(),
+            Some(b.as_str())
+        );
         // A different "A" (or a different secret) can't verify the same code…
         assert!(verify_computer_confirm_code(&confirm, &t, &"dd".repeat(32)).is_none());
         assert!(verify_computer_confirm_code(&confirm, &"e4".repeat(32), &fp).is_none());
@@ -1334,7 +1352,12 @@ mod tests {
         assert!(parse_computer_pair_code("yon1.garbage!!").is_none());
         assert!(parse_computer_pair_code("nope").is_none());
         // An empty relay parses back as empty.
-        assert_eq!(parse_computer_pair_code(&computer_pair_code(&fp, &t, "")).unwrap().relay, "");
+        assert_eq!(
+            parse_computer_pair_code(&computer_pair_code(&fp, &t, ""))
+                .unwrap()
+                .relay,
+            ""
+        );
     }
 
     #[test]
@@ -1385,14 +1408,24 @@ mod tests {
 
     #[test]
     fn pending_computers_expire() {
-        let p = PendingComputer { tunnel_secret: "00".repeat(32), relay: String::new(), created: 1000 };
-        assert!(!pending_computer_expired(&p, 1000 + PENDING_COMPUTER_TTL - 1));
-        assert!(pending_computer_expired(&p, 1000 + PENDING_COMPUTER_TTL));
-        // A clock moved back must not keep the secret alive forever.
-        assert!(pending_computer_expired(&PendingComputer {
+        let p = PendingComputer {
             tunnel_secret: "00".repeat(32),
             relay: String::new(),
-            created: 100_000,
-        }, 1000));
+            created: 1000,
+        };
+        assert!(!pending_computer_expired(
+            &p,
+            1000 + PENDING_COMPUTER_TTL - 1
+        ));
+        assert!(pending_computer_expired(&p, 1000 + PENDING_COMPUTER_TTL));
+        // A clock moved back must not keep the secret alive forever.
+        assert!(pending_computer_expired(
+            &PendingComputer {
+                tunnel_secret: "00".repeat(32),
+                relay: String::new(),
+                created: 100_000,
+            },
+            1000
+        ));
     }
 }

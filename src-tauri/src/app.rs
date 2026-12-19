@@ -304,7 +304,12 @@ impl ReceiverUi for TauriUi {
         // Pairing alone never skips the ask: the dialog still decides.
         let trusted = state
             .as_ref()
-            .map(|st| st.settings.lock().expect("lock").is_trusted(&req.fingerprint))
+            .map(|st| {
+                st.settings
+                    .lock()
+                    .expect("lock")
+                    .is_trusted(&req.fingerprint)
+            })
             .unwrap_or(false);
         if trusted {
             let _ = tx.send(Decision::Accept);
@@ -788,18 +793,18 @@ impl AppState {
                 secrets: {
                     let url = url.clone();
                     Arc::new(move || {
-                    let Some(state) = secrets_app.try_state::<AppState>() else {
-                        return Vec::new();
-                    };
-                    let s = state.settings.lock().expect("lock");
-                    s.computers
-                        .iter()
-                        .filter(|c| !c.relay.is_empty() && c.relay == url)
-                        .filter(|c| crate::protocol::unhex::<32>(&c.tunnel_secret).is_some())
-                        .map(|c| c.tunnel_secret.clone())
-                        .collect()
-                })
-            },
+                        let Some(state) = secrets_app.try_state::<AppState>() else {
+                            return Vec::new();
+                        };
+                        let s = state.settings.lock().expect("lock");
+                        s.computers
+                            .iter()
+                            .filter(|c| !c.relay.is_empty() && c.relay == url)
+                            .filter(|c| crate::protocol::unhex::<32>(&c.tunnel_secret).is_some())
+                            .map(|c| c.tunnel_secret.clone())
+                            .collect()
+                    })
+                },
                 on_text: Arc::new(move |text| {
                     let Some(state) = text_app.try_state::<AppState>() else {
                         return;
@@ -1171,7 +1176,9 @@ pub fn send(
                 );
             }
             if computer.relay.as_str() != relay.unwrap().as_str() {
-                return Err("This pairing was made for a different relay — pair the computers again".into());
+                return Err(
+                    "This pairing was made for a different relay — pair the computers again".into(),
+                );
             }
             let Some(fp) = parse_fingerprint(&computer.id) else {
                 return Err("That pairing record is corrupt — pair the computers again".into());
@@ -1204,24 +1211,25 @@ pub fn send(
         // (the LAN path's first status comes from client::send itself).
         let _ = emitter.emit(
             "send-status",
-            SendStatusDto { id, status: SendStatus::Connecting },
+            SendStatusDto {
+                id,
+                status: SendStatus::Connecting,
+            },
         );
         let target = match via {
             Via::Lan(addrs, fp) => Target::tcp(addrs, fp),
             // Dial through the relay tunnel; the pinned-key TLS handshake
             // then runs over it unchanged (ADR-006).
-            Via::Tunnel(computer, fp) => {
-                match tunnel::knock_and_stream(&computer, &my_fp).await {
-                    Ok(stream) => Target {
-                        fingerprint: fp,
-                        transport: Transport::Tunnel(Box::new(stream)),
-                    },
-                    Err(e) => {
-                        finish_send(&emitter, id, SendOutcome::Failed { reason: e });
-                        return;
-                    }
+            Via::Tunnel(computer, fp) => match tunnel::knock_and_stream(&computer, &my_fp).await {
+                Ok(stream) => Target {
+                    fingerprint: fp,
+                    transport: Transport::Tunnel(Box::new(stream)),
+                },
+                Err(e) => {
+                    finish_send(&emitter, id, SendOutcome::Failed { reason: e });
+                    return;
                 }
-            }
+            },
         };
         let result = client::send(
             &identity,
@@ -1579,15 +1587,16 @@ pub fn pair_computer_start(state: State<'_, AppState>) -> Result<PairComputerSta
     let code = {
         let mut s = state.settings.lock().expect("lock");
         // A code left over from an earlier attempt is past its 15 minutes.
-        if s
-            .pending_computer
+        if s.pending_computer
             .as_ref()
             .map(|p| settings::pending_computer_expired(p, unix_now()))
             .unwrap_or(false)
         {
             s.pending_computer = None;
         }
-        let relay = settings::effective_relay(&s).filter(|_| s.remote).unwrap_or_default();
+        let relay = settings::effective_relay(&s)
+            .filter(|_| s.remote)
+            .unwrap_or_default();
         let code = settings::computer_pair_code(&state.identity.id_hex(), &hex(&secret), &relay);
         s.pending_computer = Some(settings::PendingComputer {
             tunnel_secret: hex(&secret),
@@ -1616,7 +1625,8 @@ pub fn pair_computer_accept(
     name: String,
 ) -> Result<PairComputerAcceptDto, String> {
     let name = settings::validate_name(&name)?;
-    let parsed = settings::parse_computer_pair_code(&code).ok_or("That's not a Yon computer code")?;
+    let parsed =
+        settings::parse_computer_pair_code(&code).ok_or("That's not a Yon computer code")?;
     if parsed.fp == state.identity.id_hex() {
         return Err("That's this computer's own code.".into());
     }
@@ -1638,7 +1648,10 @@ pub fn pair_computer_accept(
         settings::computer_confirm_code(&parsed.tunnel_secret, &parsed.fp, &state.identity.id_hex())
     };
     state.bump_tunnel_regs();
-    Ok(PairComputerAcceptDto { confirm_code: confirm, settings: state.settings_dto() })
+    Ok(PairComputerAcceptDto {
+        confirm_code: confirm,
+        settings: state.settings_dto(),
+    })
 }
 
 /// Confirm a pairing started on this computer: the other desktop pasted this
@@ -1664,8 +1677,11 @@ pub fn pair_computer_confirm(
             }
             None => return Err("No pairing code is showing. Show one first.".into()),
         };
-        let peer_fp = match settings::verify_computer_confirm_code(&code, &pending.tunnel_secret, &state.identity.id_hex())
-        {
+        let peer_fp = match settings::verify_computer_confirm_code(
+            &code,
+            &pending.tunnel_secret,
+            &state.identity.id_hex(),
+        ) {
             Some(fp) => fp,
             None => return Err("That confirm code doesn't match the code showing here.".into()),
         };
