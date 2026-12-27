@@ -2,7 +2,7 @@
 
 Known problems are in red boxes, with the version that fixes them and what to do if you're affected.
 
-## Unreleased
+## 0.2.11 — 2026-12-27
 
 ### Fixed
 
