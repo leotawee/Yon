@@ -80,6 +80,8 @@ The [script](install.sh) downloads the latest release, checks it against the rel
 2. If SmartScreen says "Windows protected your PC", click **More info** → **Run anyway**.
 3. When Windows Firewall asks, allow Yon on **Private networks**.
 
+**Yon on Windows shows no other computers?** Some "network tweak" scripts and custom Windows images turn IP multicast off, which Yon needs to find computers. The installer offers to turn it back on. To do it yourself, run `Set-NetIPv4Protocol -IGMPLevel 2` in PowerShell as administrator, then quit Yon and open it again.
+
 <details>
 <summary>Install from PowerShell (advanced)</summary>
 

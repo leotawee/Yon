@@ -14,6 +14,53 @@ pub fn os_name() -> &'static str {
     }
 }
 
+/// Why LAN discovery cannot work on this machine, if the OS says so.
+///
+/// WHY: `IGMPLevel` 0 or 1 (set by some "network tweak" scripts) stops Windows
+/// receiving multicast, and mdns-sd only debug-logs the failed group join, so
+/// `Discovery::start` succeeds and the device list just stays empty.
+#[cfg(windows)]
+pub fn multicast_problem() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD,
+    };
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    let key = wide(r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters");
+    let value = wide("IGMPLevel");
+    let mut level: u32 = 0;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: both strings are NUL-terminated UTF-16; `level` is `size` bytes
+    // and RRF_RT_REG_DWORD rejects any other value type.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut level as *mut u32).cast(),
+            &mut size,
+        )
+    };
+    // A missing value means the Windows default (2), which works.
+    igmp_problem((rc == 0).then_some(level))
+}
+
+#[cfg(not(windows))]
+pub fn multicast_problem() -> Option<String> {
+    None
+}
+
+#[cfg(any(windows, test))]
+fn igmp_problem(level: Option<u32>) -> Option<String> {
+    let level = level.filter(|l| *l < 2)?;
+    Some(format!(
+        "Windows has IP multicast turned off (IGMPLevel {level}), so Yon can't find computers on \
+         this network. In PowerShell as administrator, run: Set-NetIPv4Protocol -IGMPLevel 2 — \
+         then quit Yon and open it again."
+    ))
+}
+
 /// Default device name: hostname without macOS's `.local` suffix.
 pub fn default_device_name() -> String {
     let host = gethostname::gethostname().to_string_lossy().into_owned();
@@ -275,5 +322,13 @@ mod tests {
     fn truncate_respects_char_boundary() {
         assert_eq!(truncate_utf8("กขค", 4), "ก");
         assert_eq!(truncate_utf8("abc", 10), "abc");
+    }
+
+    #[test]
+    fn only_igmp_levels_that_cannot_receive_are_reported() {
+        assert!(igmp_problem(Some(0)).is_some());
+        assert!(igmp_problem(Some(1)).is_some());
+        assert!(igmp_problem(Some(2)).is_none());
+        assert!(igmp_problem(None).is_none());
     }
 }

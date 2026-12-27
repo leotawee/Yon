@@ -79,6 +79,8 @@ curl -fsSL https://yon.meo.in.th/mac | bash
 2. ถ้า SmartScreen ขึ้น "Windows protected your PC" ให้กด **More info** → **Run anyway**
 3. เมื่อ Windows Firewall ถาม ให้อนุญาต Yon บน **Private networks**
 
+**Yon บน Windows ไม่เห็นเครื่องอื่นเลย?** สคริปต์ปรับแต่งเน็ตหรือ Windows ที่ถูกดัดแปลงบางตัวปิด IP multicast ซึ่ง Yon ต้องใช้หาเครื่อง installer จะถามเพื่อเปิดกลับให้ หรือเปิดเองโดยรัน `Set-NetIPv4Protocol -IGMPLevel 2` ใน PowerShell แบบ administrator แล้ว Quit Yon และเปิดใหม่
+
 ติดตั้งผ่าน PowerShell (ขั้นสูง) ดูวิธีและข้อควรระวังใน [README ภาษาอังกฤษ](README.md#windows)
 
 ### อัปเดต Yon

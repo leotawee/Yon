@@ -2,6 +2,12 @@
 
 Known problems are in red boxes, with the version that fixes them and what to do if you're affected.
 
+## Unreleased
+
+### Fixed
+
+- **Windows with IP multicast turned off is now caught.** With `IGMPLevel` 0 or 1, Yon found no computers and showed no error. The installer now offers to turn multicast back on, and the app explains how, while still listing phones and paired computers.
+
 ## 0.2.10 — 2026-12-19
 
 ### New

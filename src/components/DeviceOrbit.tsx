@@ -59,14 +59,16 @@ export default function DeviceOrbit({
   error,
 }: Props) {
   const [query, setQuery] = useState("");
-  if (error) return <p className="hint bad">{error}</p>;
+  // WHY: shown above the devices, never instead of them — phones and paired
+  // computers stay reachable when LAN discovery is broken.
+  const warning = error && <p className="hint bad">{error}</p>;
 
   if (devices.length === 0) {
     return (
       <div className="orbit">
         <div className="device">
           <span className="avatar searching" aria-hidden />
-          <p className="hint">Open Yon on another computer on this Wi-Fi, or pair a phone.</p>
+          {warning || <p className="hint">Open Yon on another computer on this Wi-Fi, or pair a phone.</p>}
           <p className="ghost-drop">
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
@@ -83,47 +85,50 @@ export default function DeviceOrbit({
 
   if (devices.length < LIST_FROM) {
     return (
-      <ul className={dragging ? "orbit dragging" : "orbit"} aria-label="Nearby devices">
-        {[...ready, ...waiting].map((d) => {
-          const a = activity[d.id];
-          const st = statusOf(d, a);
-          return (
-            <li
-              key={d.id}
-              className={`device${dropTarget === d.id ? " drop-target" : ""}`}
-              data-device-id={d.id}
-            >
-              <button
-                type="button"
-                className="avatar"
-                disabled={!d.compatible || a?.busy}
-                onClick={() => onPick(d)}
-                title={d.compatible ? `Send files to ${names[d.id]}` : "Needs a newer Yon on one side"}
-                aria-label={`Send files to ${names[d.id]}`}
+      <>
+        {warning}
+        <ul className={dragging ? "orbit dragging" : "orbit"} aria-label="Nearby devices">
+          {[...ready, ...waiting].map((d) => {
+            const a = activity[d.id];
+            const st = statusOf(d, a);
+            return (
+              <li
+                key={d.id}
+                className={`device${dropTarget === d.id ? " drop-target" : ""}`}
+                data-device-id={d.id}
               >
-                {a?.busy && <Bar progress={a.progress} />}
-                {/* WHY: initials, not kind icons — the status line already says
+                <button
+                  type="button"
+                  className="avatar"
+                  disabled={!d.compatible || a?.busy}
+                  onClick={() => onPick(d)}
+                  title={d.compatible ? `Send files to ${names[d.id]}` : "Needs a newer Yon on one side"}
+                  aria-label={`Send files to ${names[d.id]}`}
+                >
+                  {a?.busy && <Bar progress={a.progress} />}
+                  {/* WHY: initials, not kind icons — the status line already says
                     Windows/Mac/Phone, and a name's letters belong to THIS device. */}
-                <span className="initials" aria-hidden>
-                  {initials(names[d.id])}
+                  <span className="initials" aria-hidden>
+                    {initials(names[d.id])}
+                  </span>
+                </button>
+                <span className="device-name">
+                  {names[d.id]}
+                  <DeviceMenu name={names[d.id]} items={menuFor(d)} />
                 </span>
-              </button>
-              <span className="device-name">
-                {names[d.id]}
-                <DeviceMenu name={names[d.id]} items={menuFor(d)} />
-              </span>
-              <span className={`device-status${st.tone ? ` ${st.tone}` : ""}`} role={a ? "status" : undefined}>
-                {st.text}
-                {a?.busy && (
-                  <button type="button" className="link" onClick={() => onCancel(d)}>
-                    Cancel
-                  </button>
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+                <span className={`device-status${st.tone ? ` ${st.tone}` : ""}`} role={a ? "status" : undefined}>
+                  {st.text}
+                  {a?.busy && (
+                    <button type="button" className="link" onClick={() => onCancel(d)}>
+                      Cancel
+                    </button>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </>
     );
   }
 
@@ -173,6 +178,7 @@ export default function DeviceOrbit({
 
   return (
     <div className={dragging ? "device-list dragging" : "device-list"}>
+      {warning}
       <input
         type="search"
         className="device-search"

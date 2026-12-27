@@ -564,7 +564,7 @@ pub fn setup(app: &AppHandle) -> Result<AppState, String> {
     );
 
     let (discovery, discovery_error) = match Discovery::start(identity.id_hex()) {
-        Ok(d) => (Some(d), None),
+        Ok(d) => (Some(d), crate::platform::multicast_problem()),
         Err(e) => (None, Some(format!("Device discovery unavailable: {e}"))),
     };
     let devices = Arc::new(Mutex::new(Vec::new()));
